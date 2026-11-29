@@ -297,7 +297,12 @@ export default function WindLidarPanel({
       yaxis: {
         title: { text: '高度 (km)', font: { size: 11 } },
         tickfont: { size: 10 },
-        dtick: 0.1,                // 每 100 公尺一條刻度線
+        dtick: (() => {
+          // 目標：縱軸顯示約 8～10 條刻度線，不管高度範圍多大都不擠
+          const maxH = heightsKm.length > 0 ? heightsKm[heightsKm.length - 1] : 1;
+          const steps = [0.05, 0.1, 0.2, 0.25, 0.5, 1.0, 2.0];
+          return steps.find((s) => maxH / s <= 10) ?? 2.0;
+        })(),
         tick0: 0,
         showgrid: true,
         gridcolor: 'rgba(0, 0, 0, 0.1)',
