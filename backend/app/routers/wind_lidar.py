@@ -3,9 +3,12 @@ Wind Lidar FastAPI 路由器
 直接查詢資料庫 wind_lidar_data（已由 import_iop_wind_lidar.py 匯入）
 
 時間說明：
-  import_iop_wind_lidar.py 將 TXT 的 'Date/time' 欄位以 strptime 直接解析
-  後存入 DB，沒有做 UTC+8 轉換，因此 measure_time 實際上就是台灣本地時間。
-  API 回應中直接格式化為 'YYYY-MM-DD HH:MM' 字串輸出即可。
+  wind_lidar_data.measure_time 存的是 UTC（txt 的 Date/time 原樣匯入，不轉換；
+  IOP1 第一筆 3/27 02:20 UTC = 台灣 10:20，與現場架設時間相符）。
+  API 一律以台灣時間（UTC+8）對外：
+    - /stations 回傳的日期是台灣日期
+    - /plot-data 的 date 參數是台灣日期，時間軸輸出 'YYYY-MM-DD HH:MM'（台灣時間）
+  與 mpl.py 的行為一致。
 """
 
 import re
@@ -22,6 +25,15 @@ from ..database import get_db
 from ..schemas.wind_lidar import PlotDataResponse, PanelData, StationResponse
 
 router = APIRouter(prefix="/wind-lidar", tags=["wind-lidar"])
+
+TW_OFFSET = timedelta(hours=8)
+
+
+def _tw_day_to_utc_range(date_str: str) -> Tuple[datetime, datetime]:
+    """台灣日期 YYYY-MM-DD → 對應的 UTC 範圍 [start, end)。"""
+    tw_start = datetime.strptime(date_str, "%Y-%m-%d")  # asyncpg 需要 datetime 型別
+    utc_start = tw_start - TW_OFFSET
+    return utc_start, utc_start + timedelta(days=1)
 
 # ── In-memory cache ───────────────────────────────────────────────────────────
 # stations 清單變動少，TTL 設 10 分鐘；plot-data 是歷史資料不會改，TTL 設 24 小時
@@ -102,9 +114,10 @@ async def list_stations(db: AsyncSession = Depends(get_db)):
     回傳所有測站及其有資料的日期清單。
 
     流程：
-    1. 查 pg_class 取子分區名稱，解析出「可能有資料的日期」（比全表 GROUP BY 快）
+    1. 查 pg_class 取子分區名稱（UTC 日期），換算出「可能有資料的台灣日期」
+       （一個 UTC 日 = 台灣的當天 08:00 ～ 隔天 08:00，所以候選為當天與隔天）
     2. 查 wind_lidar_stations 取所有測站
-    3. 對每個測站 × 每個日期做一次 primary key 點查（LIMIT 1），
+    3. 對每個測站 × 每個台灣日期做一次 primary key 點查（LIMIT 1），
        確認該測站在該日期確實有資料，過濾掉空分區或測站未覆蓋的日期
 
     結果快取 10 分鐘（X-Cache: HIT/MISS）。
@@ -128,12 +141,14 @@ async def list_stations(db: AsyncSession = Depends(get_db)):
         """)
     )
     partition_re = re.compile(r'^wind_lidar_data_(\d{4})_(\d{2})_(\d{2})$')
-    candidate_dates: list[str] = []
+    candidate_set: set[str] = set()
     for (name,) in result.fetchall():
         m = partition_re.match(name)
         if m:
-            candidate_dates.append(f"{m.group(1)}-{m.group(2)}-{m.group(3)}")
-    candidate_dates.sort()  # 升冪，之後 reverse 給前端
+            utc_day = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            candidate_set.add(f"{utc_day:%Y-%m-%d}")
+            candidate_set.add(f"{utc_day + timedelta(days=1):%Y-%m-%d}")
+    candidate_dates = sorted(candidate_set)  # 台灣日期，升冪，之後 reverse 給前端
 
     # 步驟 2：取所有測站
     station_result = await db.execute(
@@ -147,8 +162,7 @@ async def list_stations(db: AsyncSession = Depends(get_db)):
     for sid in station_ids:
         confirmed: list[str] = []
         for date_str in candidate_dates:
-            day_start = datetime.strptime(date_str, "%Y-%m-%d")
-            day_end   = day_start + timedelta(days=1)
+            day_start, day_end = _tw_day_to_utc_range(date_str)
             exists = await db.execute(
                 text("""
                     SELECT 1 FROM wind_lidar_data
@@ -161,6 +175,8 @@ async def list_stations(db: AsyncSession = Depends(get_db)):
             )
             if exists.scalar_one_or_none() is not None:
                 confirmed.append(date_str)
+        if not confirmed:
+            continue  # 沒有任何資料的測站不回傳（與舊版行為一致）
         confirmed.sort(reverse=True)  # 最新在前
         response_list.append({"station": sid, "dates": confirmed})
 
@@ -200,8 +216,8 @@ async def get_plot_data(
     if cached and now - cached[0] < _PLOT_DATA_TTL:
         return JSONResponse(cached[1], headers={"X-Cache": "HIT"})
 
-    day_start = datetime.strptime(date, "%Y-%m-%d")  # asyncpg 需要 datetime 型別
-    day_end   = day_start + timedelta(days=1)
+    # date 是台灣日期，換算成 UTC 範圍查詢（measure_time 存 UTC）
+    day_start, day_end = _tw_day_to_utc_range(date)
 
     height_max_m = heightMax * 1000.0  # 公里 → 公尺
 
@@ -217,7 +233,7 @@ async def get_plot_data(
     # 用時間範圍（而非 DATE()）篩選，才能只掃當天的分區
     query = text("""
         SELECT
-            TO_CHAR(measure_time, 'YYYY-MM-DD HH24:MI') AS time_str,
+            TO_CHAR(measure_time + INTERVAL '8 hours', 'YYYY-MM-DD HH24:MI') AS time_str,
             height_m, hsp, vsp, wdir, turb, min_int, mean_int, n_samples
         FROM wind_lidar_data
         WHERE station_id   = :station
