@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronLeft, Wind, FlaskConical, Microscope, Calendar, MapPin, BarChart3, Atom, Map, Radio, Droplets, Plane } from 'lucide-react';
+import { ChevronLeft, Wind, FlaskConical, Microscope, Calendar, MapPin, BarChart3, Atom, Map, Radio, Droplets, Plane, ScanLine } from 'lucide-react';
 import { fetchIOPs, type IOPSummary } from '@/lib/iopApi';
 import { fetchStations, type StationInfo } from '@/lib/windLidarApi';
 import IOPWindLidar from './IOPWindLidar';
@@ -20,6 +20,7 @@ import IOPLcsTable from './IOPLcsTable';
 import IOPHgTable from './IOPHgTable';
 import IOPSpatialPM25 from './IOPSpatialPM25';
 import IOPUASView from './IOPUASView';
+import IOPMpl from './IOPMpl';
 
 const C = {
   rose:        '#4895EC',
@@ -55,7 +56,7 @@ function calcWindDays(dates: string[], iopStart: string, iopEnd: string): number
   return dates.filter((d) => d >= iopStart && d <= iopEnd).length;
 }
 
-type IOPSubTab = 'spatial-pm25' | 'wind-lidar' | 'vocs' | 'aerosol' | 'lcs' | 'hg' | 'uas';
+type IOPSubTab = 'spatial-pm25' | 'wind-lidar' | 'vocs' | 'aerosol' | 'lcs' | 'hg' | 'uas' | 'mpl';
 
 // ── IOP 選擇卡片（橫向） ─────────────────────────────────────────────────────
 function IOPCard({
@@ -324,6 +325,7 @@ function IOPSubTabBar({
   const tabs: { id: IOPSubTab; label: React.ReactNode; icon: React.ReactNode }[] = [
     { id: 'spatial-pm25', label: <>PM<sub style={{ fontSize: '0.72em' }}>2.5</sub> 空間推估</>, icon: <Map size={14} strokeWidth={2} /> },
     { id: 'wind-lidar',   label: 'Wind Lidar 風光達', icon: <Wind size={14} strokeWidth={2} /> },
+    { id: 'mpl',          label: 'miniMPL 光達',       icon: <ScanLine size={14} strokeWidth={2} /> },
     { id: 'uas',          label: 'UAS 垂直剖面',        icon: <Plane size={14} strokeWidth={2} /> },
     { id: 'vocs',         label: 'VOCs 採樣',          icon: <FlaskConical size={14} strokeWidth={2} /> },
     { id: 'aerosol',      label: '氣膠化學',            icon: <Atom size={14} strokeWidth={2} /> },
@@ -654,6 +656,13 @@ function IOPViewInner() {
           )}
           {subTab === 'uas' && (
             <IOPUASView
+              iopId={selectedIop.iop_id}
+              iopStart={selectedIop.start_date}
+              iopEnd={selectedIop.end_date}
+            />
+          )}
+          {subTab === 'mpl' && (
+            <IOPMpl
               iopId={selectedIop.iop_id}
               iopStart={selectedIop.start_date}
               iopEnd={selectedIop.end_date}
