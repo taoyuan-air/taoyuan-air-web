@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { MoeStationData } from '@shared/api/moe';
 import type { CwaWeatherBundle } from '@shared/api/cwa';
+import { AQI_LEVELS, POLLUTANT_BREAKPOINTS } from '@shared/constants/airHealth';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import { API_BASE } from '@/lib/apiBase';
 
@@ -16,33 +17,15 @@ const C = {
   primary:       '#4895EC',
   primaryAlpha:  'rgba(72,149,236,0.12)',
   primaryBorder: 'rgba(72,149,236,0.30)',
-  red:           '#E94C78',
-  redAlpha:      'rgba(233,76,120,0.12)',
-  redBorder:     'rgba(233,76,120,0.30)',
-  orange:        '#EA580C',
-  orangeAlpha:   'rgba(234,88,12,0.12)',
-  orangeBorder:  'rgba(234,88,12,0.30)',
-  yellow:        '#CA8A04',
-  yellowAlpha:   'rgba(202,138,4,0.14)',
-  yellowBorder:  'rgba(202,138,4,0.30)',
-  amber:         '#D97706',
-  amberAlpha:    'rgba(217,119,6,0.12)',
-  amberBorder:   'rgba(217,119,6,0.28)',
-  green:         '#059669',
-  greenAlpha:    'rgba(5,150,105,0.12)',
-  greenBorder:   'rgba(5,150,105,0.28)',
-  purple:        '#7C3AED',
-  purpleAlpha:   'rgba(124,58,237,0.12)',
-  purpleBorder:  'rgba(124,58,237,0.30)',
-  maroon:        '#9F1239',
-  maroonAlpha:   'rgba(159,18,57,0.12)',
-  maroonBorder:  'rgba(159,18,57,0.30)',
   glass:         'rgba(255,255,255,0.60)',
   glassBorder:   'rgba(255,255,255,0.80)',
   glassShadow:   '0 4px 16px rgba(30,58,95,0.10)',
   text:          '#0F1D3A',
   muted:         '#4A6080',
   hint:          '#7A9AC0',
+  amber:         '#D97706',
+  amberAlpha:    'rgba(217,119,6,0.12)',
+  amberBorder:   'rgba(217,119,6,0.28)',
   tableBg:       'rgba(255,255,255,0.94)',
   tableHead:     'rgba(72,149,236,0.08)',
   tableRowHover: 'rgba(72,149,236,0.05)',
@@ -50,57 +33,81 @@ const C = {
   tableBorder:   'rgba(30,58,95,0.08)',
 };
 
-/* ─── AQI colour helpers ─────────────────────────────────────── */
+/* ─── AQI_LEVELS 快速查表 ────────────────────────────────────── */
+// AQI_LEVELS 索引 0-5 對應 id 1-6（良好→危害）
+// hex 直接使用 airHealth.ts 的標準色碼
+function levelByAqi(aqi: number) {
+  return AQI_LEVELS.find(l => aqi >= l.min && aqi <= l.max) ?? AQI_LEVELS[AQI_LEVELS.length - 1];
+}
+
 function aqiColor(aqi: number): string {
-  if (aqi <= 50)  return C.green;
-  if (aqi <= 100) return C.yellow;
-  if (aqi <= 150) return C.orange;
-  if (aqi <= 200) return C.red;
-  if (aqi <= 300) return C.purple;
-  return C.maroon;
+  return levelByAqi(aqi).hex;
 }
 
 function aqiLabel(aqi: number): string {
-  if (aqi <= 50)  return '良好';
-  if (aqi <= 100) return '普通';
-  if (aqi <= 150) return '對敏感族群不健康';
-  if (aqi <= 200) return '對所有族群不健康';
-  if (aqi <= 300) return '非常不健康';
-  return '危害';
+  return levelByAqi(aqi).label;
 }
 
+/** 依 POLLUTANT_BREAKPOINTS 對照 PM2.5 濃度回傳對應 AQI 等級色碼 */
 function pm25Color(v: number | null): string {
   if (v === null) return C.hint;
-  if (v <= 12.4)  return C.green;
-  if (v <= 30.4)  return C.yellow;
-  if (v <= 50.4)  return C.orange;
-  if (v <= 125.4) return C.red;
-  if (v <= 225.4) return C.purple;
-  return C.maroon;
+  const bp = POLLUTANT_BREAKPOINTS['PM2.5'];
+  const idx = bp.findIndex(range => range !== null && v >= range[0] && v <= range[1]);
+  const level = idx >= 0 ? AQI_LEVELS[idx] : AQI_LEVELS[AQI_LEVELS.length - 1];
+  return level.hex;
 }
 
+/**
+ * 通用污染物著色：依 POLLUTANT_BREAKPOINTS 查表。
+ * key 對應 airHealth.ts 的 Pollutant type。
+ * O₃ 只用 O3_8h 區間（後端回傳的是 ppb 小時值，先換算 ppm 再比對）。
+ * CO 後端單位 ppm，對應 CO_8h。
+ * SO₂ / NO₂ 後端單位 ppb，對應 SO2_1h / NO2_1h。
+ */
+function pollutantColor(key: 'PM10' | 'O3' | 'NO2' | 'SO2' | 'CO', v: number | null): string {
+  if (v === null) return C.hint;
+
+  type BpKey = keyof typeof POLLUTANT_BREAKPOINTS;
+  const bpKeyMap: Record<typeof key, BpKey> = {
+    PM10: 'PM10',
+    O3:   'O3_8h',   // 後端 ppb → 轉成 ppm 比對
+    NO2:  'NO2_1h',  // ppb
+    SO2:  'SO2_1h',  // ppb
+    CO:   'CO_8h',   // ppm
+  };
+
+  // O₃ 後端單位是 ppb，POLLUTANT_BREAKPOINTS 用 ppm
+  const comparableValue = key === 'O3' ? v / 1000 : v;
+
+  const bp = POLLUTANT_BREAKPOINTS[bpKeyMap[key]];
+  const idx = bp.findIndex(range => range !== null && comparableValue >= range[0] && comparableValue <= range[1]);
+  const level = idx >= 0 ? AQI_LEVELS[idx] : AQI_LEVELS[AQI_LEVELS.length - 1];
+  return level.hex;
+}
+/** 溫度：低溫藍、正常綠、高溫橘/紅（非 AQI，保留獨立判斷） */
 function tempColor(v: number | null): string {
   if (v === null) return C.hint;
-  if (v < 10)  return C.primary;
-  if (v > 38)  return C.red;
-  if (v > 36)  return C.orange;
-  return C.green;
+  if (v < 10)  return C.primary;   // 寒冷偏藍
+  if (v > 38)  return AQI_LEVELS[3].hex;  // 危險高溫 → AQI 紅
+  if (v > 36)  return AQI_LEVELS[2].hex;  // 高溫警示 → AQI 橘
+  return AQI_LEVELS[0].hex;               // 正常 → AQI 綠
 }
 
+/** 風速依蒲福風級對應 AQI 顏色層級（≤5級綠、6-8橘、9+紅） */
 function windColor(v: number | null): string {
   if (v === null) return C.hint;
-  if (v <= 5.4)  return C.green;
-  if (v <= 10.7) return C.yellow;
-  if (v <= 17.1) return C.orange;
-  return C.red;
+  if (v <= 10.7) return AQI_LEVELS[0].hex;  // 0-5 級 → 綠
+  if (v <= 17.1) return AQI_LEVELS[2].hex;  // 6-8 級 → 橘
+  return AQI_LEVELS[3].hex;                 // 9+ 級 → 紅
 }
 
+/** 雨量分級對應 AQI 顏色層級 */
 function rainColor(v: number | null): string {
   if (v === null) return C.hint;
-  if (v === 0)   return C.green;
-  if (v <= 10)   return C.yellow;
-  if (v <= 40)   return C.orange;
-  return C.maroon;
+  if (v === 0)  return AQI_LEVELS[0].hex;  // 無雨 → 綠
+  if (v <= 10)  return AQI_LEVELS[1].hex;  // 有雨 → 黃
+  if (v <= 40)  return AQI_LEVELS[2].hex;  // 大雨 → 橘
+  return AQI_LEVELS[5].hex;               // 豪雨 → 褐紅
 }
 
 /* ─── Data models ────────────────────────────────────────────── */
@@ -362,10 +369,11 @@ function NumCell({ value, color, unit }: { value: number | null; color?: string;
 
 function SourceBadge({ source }: { source: string }) {
   const color =
-    source === '環境部'      ? C.primary :
-    source === '桃園市環保局' ? C.orange  :
-    source === '中大空品站'   ? C.purple  :
-    source === '氣象署'       ? C.green   : C.hint;
+    source === '環境部'      ? C.primary             :
+    source === '桃園市環保局' ? AQI_LEVELS[2].hex     :  // 橘 #ff9800
+    source === '中大空品站'   ? AQI_LEVELS[4].hex     :  // 紫 #9c27b0
+    source === '氣象署'       ? AQI_LEVELS[0].hex     :  // 綠 #4caf50
+    C.hint;
   return (
     <span style={{
       display: 'inline-block',
@@ -575,11 +583,11 @@ function AirTable({ rows, title }: { rows: AirRow[]; title?: string }) {
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}`, color: C.muted, whiteSpace: 'nowrap' }}>{row.region}</td>
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><AqiBadge aqi={row.aqi} /></td>
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.pm25} color={pm25Color(row.pm25)} /></td>
-                {haspm10 && <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.pm10} /></td>}
-                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.o3} /></td>
-                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.no2} /></td>
-                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.so2} /></td>
-                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.co} /></td>
+                {haspm10 && <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.pm10} color={pollutantColor('PM10', row.pm10)} /></td>}
+                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.o3}  color={pollutantColor('O3',  row.o3)}  /></td>
+                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.no2} color={pollutantColor('NO2', row.no2)} /></td>
+                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.so2} color={pollutantColor('SO2', row.so2)} /></td>
+                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.co}  color={pollutantColor('CO',  row.co)}  /></td>
                 {hasco2 && <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.co2} /></td>}
               </tr>
             ))}
@@ -605,12 +613,12 @@ function WeatherTable({ rows, title }: { rows: WeatherRow[]; title?: string }) {
     <div style={{ marginBottom: 32 }}>
       {title && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-          <Cloud size={16} color={C.green} strokeWidth={2.2} />
+          <Cloud size={16} color={AQI_LEVELS[0].hex} strokeWidth={2.2} />
           <span style={{ fontSize: 15, fontWeight: 800, color: C.text }}>{title}</span>
           <span style={{
             padding: '2px 10px', borderRadius: 99,
-            backgroundColor: C.greenAlpha, border: `1px solid ${C.greenBorder}`,
-            fontSize: 12, fontWeight: 700, color: C.green,
+            backgroundColor: `${AQI_LEVELS[0].hex}20`, border: `1px solid ${AQI_LEVELS[0].hex}50`,
+            fontSize: 12, fontWeight: 700, color: AQI_LEVELS[0].hex,
           }}>
             {rows.length} 站
           </span>
@@ -644,11 +652,11 @@ function WeatherTable({ rows, title }: { rows: WeatherRow[]; title?: string }) {
                 </td>
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}`, color: C.muted, whiteSpace: 'nowrap' }}>{row.time}</td>
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}`, color: C.muted, whiteSpace: 'nowrap' }}>{row.region}</td>
-                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.temperature} color={tempColor(row.temperature)} /></td>
+                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.temperature} color={C.muted} /></td>
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}`, color: C.muted }}>{row.weather || '—'}</td>
-                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.windSpeed} color={windColor(row.windSpeed)} /></td>
-                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.past1hrRain} color={rainColor(row.past1hrRain)} /></td>
-                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.humidity} /></td>
+                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.windSpeed} color={C.muted} /></td>
+                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.past1hrRain} color={C.muted} /></td>
+                <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.humidity} color={C.muted} /></td>
               </tr>
             ))}
           </tbody>
@@ -925,7 +933,7 @@ export default function ExplorerPage() {
               {airRows.length > 0 && (
                 <>
                   <span style={{ color: C.hint }}>·</span>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: C.green }}>{goodAir} 站 AQI ≤100</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: AQI_LEVELS[0].hex }}>{goodAir} 站 AQI ≤100</span>
                 </>
               )}
             </div>
