@@ -13,6 +13,9 @@ taoyuan-air/
 ├─ frontend-web/       # Next.js + React，桌面版與網頁版儀表板
 ├─ frontend-mobile/    # Expo + React Native，手機 App
 ├─ backend/            # FastAPI + SQLAlchemy，歷史資料查詢與 MOE/CWA 即時資料 API（port 8001）
+│   └─ plot_cache/     # 風光達 / miniMPL heatmap 磁碟快取（.json.gz，不進 git）
+│       ├─ wind_lidar/ # 風光達每日快取，格式：{station}__{date}__{panels}.json.gz
+│       └─ mpl/        # miniMPL 每日快取，格式：{station}__{date}.json.gz
 ├─ shared/             # 共用 API、types、store、constants
 ├─ database/           # 資料庫 schema 與初始化相關檔案
 ├─ data/               # 原始資料與匯入資料（過濾後的桃園 2025+ 資料已 tracked）
@@ -20,6 +23,13 @@ taoyuan-air/
 ├─ docs/               # 專案文件與資料來源說明
 └─ docker-compose.yml  # PostgreSQL + PostGIS + Redis
 ```
+
+> **plot_cache 說明**
+> 快取檔不進 git（由 `backend/plot_cache/.gitignore` 排除）。
+> 資料夾結構由 `.gitkeep` 保留。
+> 部署到新環境後，資料夾會自動建立（FastAPI 啟動時 `mkdir -p`），
+> 第一次有使用者請求該日資料時產生快取，之後同一天直接從磁碟回應，不再查 DB。
+> 如需手動清除快取，刪除對應的 `.json.gz` 即可。
 
 ## 快速開始
 

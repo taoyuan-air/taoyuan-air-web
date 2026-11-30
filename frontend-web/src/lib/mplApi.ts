@@ -42,13 +42,8 @@ export async function fetchMplStations(): Promise<MplStationInfo[]> {
 export async function fetchMplPlotData(
   station: string,
   date: string,
-  heightMax: number,
 ): Promise<MplPlotData> {
-  const params = new URLSearchParams({
-    station,
-    date,
-    heightMax: String(heightMax),
-  });
+  const params = new URLSearchParams({ station, date });
 
   const res = await fetch(`${BASE}/plot-data?${params.toString()}`);
 

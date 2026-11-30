@@ -14,7 +14,7 @@
  */
 
 import dynamic from 'next/dynamic';
-import { Component, type ErrorInfo, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Component, type ErrorInfo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ScanLine } from 'lucide-react';
 import IOPDateSlider from './IOPDateSlider';
 import { fetchMplStations, fetchMplPlotData, type MplStationInfo, type MplPlotData } from '@/lib/mplApi';
@@ -141,7 +141,7 @@ export default function IOPMpl({ iopId, iopStart, iopEnd }: IOPMplProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [iopStart, iopEnd, stationInfo]);
 
-  // 取得圖表資料
+  // 取得圖表資料（不含 heightMax，完整高度一次取回）
   useEffect(() => {
     if (!selectedDate || !stationInfo) return;
     let cancelled = false;
@@ -151,7 +151,7 @@ export default function IOPMpl({ iopId, iopStart, iopEnd }: IOPMplProps) {
     setPlotData(null);
     setSharedXRange(null);
 
-    fetchMplPlotData(stationInfo.station, selectedDate, heightMax)
+    fetchMplPlotData(stationInfo.station, selectedDate)
       .then((data) => {
         if (cancelled || !mountedRef.current) return;
         setPlotData(data);
@@ -165,7 +165,23 @@ export default function IOPMpl({ iopId, iopStart, iopEnd }: IOPMplProps) {
       });
 
     return () => { cancelled = true; };
-  }, [selectedDate, heightMax, stationInfo]);
+  }, [selectedDate, stationInfo]);   // ← heightMax 不再是依賴項
+
+  // 依 heightMax 過濾 plotData（前端 slice，不重新 fetch）
+  const filteredPlotData = useMemo(() => {
+    if (!plotData) return null;
+    const cutIdx = plotData.heightsKm.findLastIndex((h) => h <= heightMax);
+    if (cutIdx < 0) return null;
+    if (cutIdx === plotData.heightsKm.length - 1) return plotData;  // 不需裁切
+    return {
+      ...plotData,
+      heightsKm: plotData.heightsKm.slice(0, cutIdx + 1),
+      panels: {
+        nrb_co: { ...plotData.panels.nrb_co, z: plotData.panels.nrb_co.z.slice(0, cutIdx + 1) },
+        depol:  { ...plotData.panels.depol,  z: plotData.panels.depol.z.slice(0, cutIdx + 1)  },
+      },
+    };
+  }, [plotData, heightMax]);
 
   const handleRelayout = (event: Record<string, unknown>) => {
     if (event['xaxis.range[0]'] && event['xaxis.range[1]']) {
@@ -318,18 +334,18 @@ export default function IOPMpl({ iopId, iopStart, iopEnd }: IOPMplProps) {
             </div>
           )}
 
-          {!loading && !dataError && plotData && (
+          {!loading && !dataError && filteredPlotData && (
             <ChartErrorBoundary>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {PANEL_CONFIGS.map((cfg) => {
-                  const panel = plotData.panels[cfg.key];
+                  const panel = filteredPlotData.panels[cfg.key];
                   if (!panel) return null;
                   return (
                     <WindLidarPanel
                       key={`${selectedDate}-${cfg.key}-${heightMax}`}
                       title={cfg.title}
-                      times={plotData.times}
-                      heightsKm={plotData.heightsKm}
+                      times={filteredPlotData.times}
+                      heightsKm={filteredPlotData.heightsKm}
                       z={panel.z}
                       colorscale={cfg.colorscale}
                       zmin={cfg.zmin}
