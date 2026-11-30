@@ -1,6 +1,7 @@
 import csv
 import io
 import re
+import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Literal, Optional
@@ -15,6 +16,7 @@ from ..schemas.iop import (
     AerosolSample, AerosolTable, HgSample, HgTable, IOPSummary, IOPVariable, LCSRow, LCSSite, LCSTable,
     VOCsSample, VOCsTable, VOCsVariable,
 )
+from . import wind_lidar as _wl_module
 
 # ── 空間推估圖根目錄（相對於 backend/ 目錄往上兩層到 repo root）─────────────────
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -27,6 +29,55 @@ _IOP_DIR: dict[str, str] = {
 }
 
 router = APIRouter(prefix="/iop", tags=["iop"])
+
+# ── IOP 清單 in-memory cache ──────────────────────────────────────────────────
+_IOP_LIST_TTL   = 10 * 60   # 10 分鐘
+_iop_list_cache: Optional[tuple[float, list]] = None
+
+def _calc_wind_lidar_days(iop_start: str, iop_end: str) -> int:
+    """
+    從 wind_lidar 的 stations cache 直接算，不打 DB。
+    cache 冷（None）時回傳 -1，呼叫端改用輕量查詢。
+    """
+    cache = _wl_module._stations_cache
+    if cache is None:
+        return -1
+    _, station_list = cache
+    days: set[str] = set()
+    for station in station_list:
+        for d in station.get("dates", []):
+            if iop_start <= d <= iop_end:
+                days.add(d)
+    return len(days)
+
+
+async def _warm_stations_cache(db: AsyncSession) -> None:
+    """
+    stations cache 冷啟動時呼叫：用 GROUP BY 查詢取日期清單，
+    結果回填 _wl_module._stations_cache（後續 iop 請求直接命中）。
+    同時寫磁碟 cache。
+    """
+    from collections import defaultdict as _dd
+    result = await db.execute(
+        text("""
+            SELECT station_id,
+                   TO_CHAR(measure_time + INTERVAL '8 hours', 'YYYY-MM-DD') AS date_str
+            FROM wind_lidar_data
+            GROUP BY station_id,
+                     TO_CHAR(measure_time + INTERVAL '8 hours', 'YYYY-MM-DD')
+            ORDER BY station_id ASC, date_str DESC
+        """)
+    )
+    station_dates: dict = _dd(list)
+    for sid, d in result.fetchall():
+        station_dates[sid].append(d)
+    response_list = [
+        {"station": sid, "dates": dates}
+        for sid, dates in sorted(station_dates.items())
+    ]
+    now = time.time()
+    _wl_module._stations_cache = (now, response_list)
+    _wl_module._write_disk_cache(_wl_module._STATIONS_CACHE_PATH, response_list)
 
 SAMPLING_TYPE_LABELS = {"trigger": "觸發採樣", "uav": "無人機採樣"}
 
@@ -132,7 +183,13 @@ async def _load_table(
 
 @router.get("", response_model=list[IOPSummary])
 async def list_iops(db: AsyncSession = Depends(get_db)):
-    """IOP 清單，附各類 VOCs 採樣罐數、氣膠化學濾紙數、微型感測器測站數、大氣汞採樣天數。"""
+    """IOP 清單，附各類 VOCs 採樣罐數、氣膠化學濾紙數、微型感測器測站數、大氣汞採樣天數、風光達資料天數。"""
+    global _iop_list_cache
+    now = time.time()
+
+    if _iop_list_cache and now - _iop_list_cache[0] < _IOP_LIST_TTL:
+        return _iop_list_cache[1]
+
     # 還沒執行 iop_lcs_schema.sql / iop_hg_schema.sql 的資料庫也要能列出 IOP
     exists = (await db.execute(text(
         "SELECT to_regclass('iop_lcs_samples') IS NOT NULL, to_regclass('iop_hg_samples') IS NOT NULL"
@@ -142,6 +199,12 @@ async def list_iops(db: AsyncSession = Depends(get_db)):
         if exists[0] else "0"
     )
     hg_count = "(SELECT COUNT(*) FROM iop_hg_samples h WHERE h.iop_id = e.iop_id)" if exists[1] else "0"
+
+    # wind_lidar_days：優先從 stations cache 讀（0ms），cache 冷時先暖機再算
+    cache_hot = _calc_wind_lidar_days("0000-00-00", "9999-99-99") >= 0
+    if not cache_hot:
+        await _warm_stations_cache(db)   # 跑一次 GROUP BY，結果回填 cache
+
     result = await db.execute(text(f"""
         SELECT e.iop_id, e.iop_name, e.start_date, e.end_date, e.description,
             (SELECT COUNT(*) FROM iop_vocs_samples s
@@ -155,7 +218,16 @@ async def list_iops(db: AsyncSession = Depends(get_db)):
         FROM iop_events e
         ORDER BY e.start_date
     """))
-    return [IOPSummary(**dict(r)) for r in result.mappings().all()]
+    rows = [dict(r) for r in result.mappings().all()]
+
+    # wind_lidar_days 永遠從（現在已熱的）cache 算
+    for row in rows:
+        row["wind_lidar_days"] = _calc_wind_lidar_days(
+            str(row["start_date"]), str(row["end_date"])
+        )
+    iop_list = [IOPSummary(**r) for r in rows]
+    _iop_list_cache = (now, iop_list)
+    return iop_list
 
 
 @router.get("/vocs/variables", response_model=list[VOCsVariable])

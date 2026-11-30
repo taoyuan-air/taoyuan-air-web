@@ -11,9 +11,14 @@ Wind Lidar FastAPI 路由器
   與 mpl.py 的行為一致。
 """
 
+import gzip
+import json
+import os
 import re
 import time
+from collections import defaultdict
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -35,6 +40,43 @@ def _tw_day_to_utc_range(date_str: str) -> Tuple[datetime, datetime]:
     utc_start = tw_start - TW_OFFSET
     return utc_start, utc_start + timedelta(days=1)
 
+
+# ── 磁碟 cache 路徑 ───────────────────────────────────────────────────────────
+# 預設放在 backend/ 旁的 plot_cache/ 資料夾；可用環境變數 WIND_LIDAR_CACHE_DIR 覆蓋
+_CACHE_DIR = Path(os.environ.get(
+    "WIND_LIDAR_CACHE_DIR",
+    Path(__file__).parent.parent.parent / "plot_cache" / "wind_lidar",
+))
+_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _disk_cache_path(station: str, date: str, panels_key: str) -> Path:
+    """回傳 plot_data 磁碟 cache 檔案路徑（.json.gz）。"""
+    return _CACHE_DIR / f"{station}__{date}__{panels_key}.json.gz"
+
+_STATIONS_CACHE_PATH = _CACHE_DIR / "__stations__.json.gz"
+
+
+def _read_disk_cache(path: Path) -> dict | None:
+    """讀取磁碟 cache，失敗（檔案損毀等）時回傳 None。"""
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def _write_disk_cache(path: Path, data: dict) -> None:
+    """寫入磁碟 cache，失敗時靜默忽略（不影響正常回應）。"""
+    try:
+        tmp = path.with_suffix(".tmp")
+        with gzip.open(tmp, "wt", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        tmp.replace(path)   # atomic rename
+    except Exception:
+        pass
+
+
 # ── In-memory cache ───────────────────────────────────────────────────────────
 # stations 清單變動少，TTL 設 10 分鐘；plot-data 是歷史資料不會改，TTL 設 24 小時
 _STATIONS_TTL  = 10 * 60          # 10 分鐘（秒）
@@ -43,7 +85,7 @@ _PLOT_DATA_TTL = 24 * 60 * 60     # 24 小時（秒）
 # (fetched_at, response_dict)
 _stations_cache: Optional[Tuple[float, list]] = None
 
-# key: (station, date, heightMax, panels_tuple) -> (fetched_at, response_dict)
+# key: (station, date, panels_tuple) -> (fetched_at, response_dict)
 _plot_data_cache: Dict[tuple, Tuple[float, dict]] = {}
 
 # ── 面板設定（colorMin / colorMax / unit）────────────────────────────────────
@@ -111,14 +153,11 @@ def _build_2d_grid(
 @router.get("/stations")
 async def list_stations(db: AsyncSession = Depends(get_db)):
     """
-    回傳所有測站及其有資料的日期清單。
+    回傳所有測站及其有資料的台灣日期清單。
 
-    流程：
-    1. 查 pg_class 取子分區名稱（UTC 日期），換算出「可能有資料的台灣日期」
-       （一個 UTC 日 = 台灣的當天 08:00 ～ 隔天 08:00，所以候選為當天與隔天）
-    2. 查 wind_lidar_stations 取所有測站
-    3. 對每個測站 × 每個台灣日期做一次 primary key 點查（LIMIT 1），
-       確認該測站在該日期確實有資料，過濾掉空分區或測站未覆蓋的日期
+    單一 GROUP BY 查詢取代原本的 N×M 次 round-trip：
+    measure_time 為 UTC，加 8 小時後 GROUP BY 取得台灣日期，
+    利用分區 pruning + primary key index 快速聚合。
 
     結果快取 10 分鐘（X-Cache: HIT/MISS）。
     """
@@ -128,59 +167,39 @@ async def list_stations(db: AsyncSession = Depends(get_db)):
     if _stations_cache and now - _stations_cache[0] < _STATIONS_TTL:
         return JSONResponse(_stations_cache[1], headers={"X-Cache": "HIT"})
 
-    # 步驟 1：從 pg_class 取候選日期清單
+    # 2. 磁碟（Server 重啟後仍有效；超過 TTL 視為過期）
+    if _STATIONS_CACHE_PATH.exists():
+        age = now - _STATIONS_CACHE_PATH.stat().st_mtime
+        if age < _STATIONS_TTL:
+            data = _read_disk_cache(_STATIONS_CACHE_PATH)
+            if data is not None:
+                _stations_cache = (now, data)
+                return JSONResponse(data, headers={"X-Cache": "DISK"})
+
     result = await db.execute(
         text("""
-            SELECT c.relname
-            FROM pg_class c
-            JOIN pg_inherits i ON i.inhrelid = c.oid
-            JOIN pg_class p    ON p.oid      = i.inhparent
-            WHERE p.relname = 'wind_lidar_data'
-              AND c.relkind = 'r'
-            ORDER BY c.relname
+            SELECT station_id,
+                   TO_CHAR(measure_time + INTERVAL '8 hours', 'YYYY-MM-DD') AS date_str
+            FROM wind_lidar_data
+            GROUP BY station_id,
+                     TO_CHAR(measure_time + INTERVAL '8 hours', 'YYYY-MM-DD')
+            ORDER BY station_id ASC, date_str DESC
         """)
     )
-    partition_re = re.compile(r'^wind_lidar_data_(\d{4})_(\d{2})_(\d{2})$')
-    candidate_set: set[str] = set()
-    for (name,) in result.fetchall():
-        m = partition_re.match(name)
-        if m:
-            utc_day = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)))
-            candidate_set.add(f"{utc_day:%Y-%m-%d}")
-            candidate_set.add(f"{utc_day + timedelta(days=1):%Y-%m-%d}")
-    candidate_dates = sorted(candidate_set)  # 台灣日期，升冪，之後 reverse 給前端
+    rows = result.fetchall()
 
-    # 步驟 2：取所有測站
-    station_result = await db.execute(
-        text("SELECT station_id FROM wind_lidar_stations ORDER BY station_id")
-    )
-    station_ids = [row[0] for row in station_result.fetchall()]
+    # 組裝成 {station_id: [date, ...]}，ORDER BY 已確保每站降冪
+    station_dates: dict[str, list[str]] = defaultdict(list)
+    for station_id, date_str in rows:
+        station_dates[station_id].append(date_str)
 
-    # 步驟 3：每個測站 × 每個候選日期，用 primary key 點查確認有無資料
-    # 最多 ~10 站 × ~20 天 = 200 次，每次只走 primary key index，非常快
-    response_list = []
-    for sid in station_ids:
-        confirmed: list[str] = []
-        for date_str in candidate_dates:
-            day_start, day_end = _tw_day_to_utc_range(date_str)
-            exists = await db.execute(
-                text("""
-                    SELECT 1 FROM wind_lidar_data
-                    WHERE station_id   = :sid
-                      AND measure_time >= :day_start
-                      AND measure_time <  :day_end
-                    LIMIT 1
-                """),
-                {"sid": sid, "day_start": day_start, "day_end": day_end},
-            )
-            if exists.scalar_one_or_none() is not None:
-                confirmed.append(date_str)
-        if not confirmed:
-            continue  # 沒有任何資料的測站不回傳（與舊版行為一致）
-        confirmed.sort(reverse=True)  # 最新在前
-        response_list.append({"station": sid, "dates": confirmed})
+    response_list = [
+        {"station": sid, "dates": dates}
+        for sid, dates in sorted(station_dates.items())
+    ]
 
     _stations_cache = (now, response_list)
+    _write_disk_cache(_STATIONS_CACHE_PATH, response_list)
     return JSONResponse(response_list, headers={"X-Cache": "MISS"})
 
 
@@ -190,15 +209,13 @@ async def list_stations(db: AsyncSession = Depends(get_db)):
 async def get_plot_data(
     station:   str   = Query(..., description="測站 ID，例如 TMA_328"),
     date:      str   = Query(..., description="日期 YYYY-MM-DD（台灣時間）"),
-    heightMax: float = Query(default=1.0, description="高度上限（km）"),
     panels:    str   = Query(default="wind_direction,vertical_wind,wind_speed,turbulence,cnr",
                              description="要回傳的面板，逗號分隔"),
     db: AsyncSession = Depends(get_db),
 ):
     """
-    回傳指定測站與日期的風光達 heatmap 資料。
+    回傳指定測站與日期的風光達 heatmap 資料（永遠回傳完整高度，heightMax 由前端過濾）。
     - 有效篩選條件：n_samples > 10 AND hsp > 0
-    - heightMax 過濾：只回傳 height_m <= heightMax * 1000 的高度層
     - 面板 z 矩陣格式：z[height_idx][time_idx]，None = 無資料（透明）
     - 歷史資料不會改變，結果快取 24 小時（X-Cache: HIT/MISS）
     """
@@ -209,17 +226,26 @@ async def get_plot_data(
     if not requested_panels:
         requested_panels = ALL_PANELS
 
-    # ── 快取命中檢查 ──────────────────────────────────────────────────────────
-    cache_key = (station, date, heightMax, tuple(sorted(requested_panels)))
+    # ── 快取命中檢查（key 不含 heightMax，完整高度資料共用同一份快取）────────
+    cache_key  = (station, date, tuple(sorted(requested_panels)))
+    panels_key = "-".join(sorted(requested_panels))
+    disk_path  = _disk_cache_path(station, date, panels_key)
     now = time.time()
+
+    # 1. in-memory
     cached = _plot_data_cache.get(cache_key)
     if cached and now - cached[0] < _PLOT_DATA_TTL:
         return JSONResponse(cached[1], headers={"X-Cache": "HIT"})
 
+    # 2. 磁碟（Server 重啟後仍有效；歷史資料不會改，不需要檢查 mtime）
+    if disk_path.exists():
+        data = _read_disk_cache(disk_path)
+        if data is not None:
+            _plot_data_cache[cache_key] = (now, data)   # 回填 in-memory
+            return JSONResponse(data, headers={"X-Cache": "DISK"})
+
     # date 是台灣日期，換算成 UTC 範圍查詢（measure_time 存 UTC）
     day_start, day_end = _tw_day_to_utc_range(date)
-
-    height_max_m = heightMax * 1000.0  # 公里 → 公尺
 
     # 確認測站存在
     station_check = await db.execute(
@@ -229,8 +255,9 @@ async def get_plot_data(
     if not station_check.scalar_one_or_none():
         raise HTTPException(status_code=404, detail=f"找不到測站：{station}")
 
-    # ── 核心查詢：寬表一列即一個時間 × 高度，7 個參數各一欄 ────────────────
-    # 用時間範圍（而非 DATE()）篩選，才能只掃當天的分區
+    # ── 核心查詢：永遠取完整高度，不套用 heightMax 限制 ─────────────────────
+    # heightMax 過濾交給前端處理，確保同一天資料共用快取
+    # measure_time 為 UTC，輸出時加 8 小時轉為台灣時間
     query = text("""
         SELECT
             TO_CHAR(measure_time + INTERVAL '8 hours', 'YYYY-MM-DD HH24:MI') AS time_str,
@@ -239,15 +266,13 @@ async def get_plot_data(
         WHERE station_id   = :station
           AND measure_time >= :day_start
           AND measure_time <  :day_end
-          AND height_m     <= :height_max_m
         ORDER BY measure_time ASC, height_m ASC
     """)
 
     result = await db.execute(query, {
-        "station":      station,
-        "day_start":    day_start,
-        "day_end":      day_end,
-        "height_max_m": height_max_m,
+        "station":   station,
+        "day_start": day_start,
+        "day_end":   day_end,
     })
     raw_rows = result.mappings().all()
 
@@ -321,4 +346,5 @@ async def get_plot_data(
     }
 
     _plot_data_cache[cache_key] = (now, response_dict)
+    _write_disk_cache(disk_path, response_dict)   # 持久化，重啟不需重跑 DB
     return JSONResponse(response_dict, headers={"X-Cache": "MISS"})

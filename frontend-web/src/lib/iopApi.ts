@@ -12,8 +12,9 @@ export interface IOPSummary {
   trigger_samples: number;
   uav_samples: number;
   aerosol_samples: number;
-  lcs_sites?: number;   // 微型感測器測站數（舊版後端沒有這個欄位）
-  hg_samples?: number;  // 大氣汞採樣天數（舊版後端沒有這個欄位）
+  lcs_sites?: number;
+  hg_samples?: number;
+  wind_lidar_days?: number;  // 此 IOP 期間內有風光達資料的天數
 }
 
 export interface VOCsVariable {

@@ -15,6 +15,7 @@ class IOPSummary(BaseModel):
     aerosol_samples: int   # 氣膠化學濾紙數
     lcs_sites: int = 0     # 微型感測器測站數
     hg_samples: int = 0    # 大氣汞採樣天數
+    wind_lidar_days: int = 0  # 此 IOP 期間內有風光達資料的天數
 
 
 class IOPVariable(BaseModel):

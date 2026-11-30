@@ -289,8 +289,31 @@ def main():
         print(f'取代舊資料  ：{total_deleted:,}')
     print(f'失敗檔案    ：{failed}')
     print('=' * 60)
+
+    # 匯入成功後清除 plot_cache/mpl 和 stations cache，確保前端拿到最新資料
+    if not args.dry_run and total_rows > 0:
+        _clear_plot_cache()
+
     if failed:
         sys.exit(1)
+
+
+def _clear_plot_cache() -> None:
+    """清除 miniMPL plot cache 與 wind_lidar stations cache。"""
+    import shutil
+    repo_root = Path(__file__).resolve().parents[1]
+    mpl_cache = repo_root / 'backend' / 'plot_cache' / 'mpl'
+    wl_stations = repo_root / 'backend' / 'plot_cache' / 'wind_lidar' / '__stations__.json.gz'
+    cleared = 0
+    if mpl_cache.is_dir():
+        for f in mpl_cache.glob('*.json.gz'):
+            f.unlink(missing_ok=True)
+            cleared += 1
+    if wl_stations.exists():
+        wl_stations.unlink(missing_ok=True)
+        cleared += 1
+    if cleared:
+        print(f'已清除 plot_cache（{cleared} 個檔案），下次請求時自動重建。')
 
 
 if __name__ == '__main__':

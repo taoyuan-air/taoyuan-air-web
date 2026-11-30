@@ -97,6 +97,10 @@ data/raw/teds-stations/*
 *.sql.backup
 *.dump
 
+# plot_cache — windLidar / miniMPL heatmap disk cache
+backend/plot_cache/**/*.json.gz
+backend/plot_cache/**/*.tmp
+
 # Python
 __pycache__/
 *.pyc

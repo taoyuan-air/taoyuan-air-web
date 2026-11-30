@@ -193,7 +193,7 @@ export default function WindLidarPage() {
     setPlotData(null);
     setSharedXRange(null);
 
-    fetchPlotData(selectedStation, selectedDate, heightMax)
+    fetchPlotData(selectedStation, selectedDate)
       .then((data) => {
         if (cancelled || !mountedRef.current) return;
         setPlotData(data);
