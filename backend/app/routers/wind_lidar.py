@@ -51,8 +51,10 @@ _CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _disk_cache_path(station: str, date: str, panels_key: str) -> Path:
-    """回傳磁碟 cache 檔案路徑（.json.gz）。"""
+    """回傳 plot_data 磁碟 cache 檔案路徑（.json.gz）。"""
     return _CACHE_DIR / f"{station}__{date}__{panels_key}.json.gz"
+
+_STATIONS_CACHE_PATH = _CACHE_DIR / "__stations__.json.gz"
 
 
 def _read_disk_cache(path: Path) -> dict | None:
@@ -165,6 +167,13 @@ async def list_stations(db: AsyncSession = Depends(get_db)):
     if _stations_cache and now - _stations_cache[0] < _STATIONS_TTL:
         return JSONResponse(_stations_cache[1], headers={"X-Cache": "HIT"})
 
+    # 2. 磁碟（Server 重啟後仍有效）
+    if _STATIONS_CACHE_PATH.exists():
+        data = _read_disk_cache(_STATIONS_CACHE_PATH)
+        if data is not None:
+            _stations_cache = (now, data)
+            return JSONResponse(data, headers={"X-Cache": "DISK"})
+
     result = await db.execute(
         text("""
             SELECT station_id,
@@ -188,6 +197,7 @@ async def list_stations(db: AsyncSession = Depends(get_db)):
     ]
 
     _stations_cache = (now, response_list)
+    _write_disk_cache(_STATIONS_CACHE_PATH, response_list)
     return JSONResponse(response_list, headers={"X-Cache": "MISS"})
 
 

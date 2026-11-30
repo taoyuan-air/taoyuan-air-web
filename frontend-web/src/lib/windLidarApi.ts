@@ -41,14 +41,9 @@ export async function fetchStations(): Promise<StationInfo[]> {
 export async function fetchPlotData(
   station: string,
   date: string,
-  heightMax: number,
   panels?: PanelKey[],
 ): Promise<PlotData> {
-  const params = new URLSearchParams({
-    station,
-    date,
-    heightMax: String(heightMax),
-  });
+  const params = new URLSearchParams({ station, date });
   if (panels && panels.length > 0) {
     params.set('panels', panels.join(','));
   }

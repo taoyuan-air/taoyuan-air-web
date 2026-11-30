@@ -12,8 +12,7 @@ import { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ChevronLeft, Wind, FlaskConical, Microscope, Calendar, MapPin, BarChart3, Atom, Map, Radio, Droplets, Plane, ScanLine } from 'lucide-react';
 import { fetchIOPs, type IOPSummary } from '@/lib/iopApi';
-import { fetchStations, type StationInfo } from '@/lib/windLidarApi';
-import IOPWindLidar from './IOPWindLidar';
+import { fetchStations, type StationInfo } from '@/lib/windLidarApi';import IOPWindLidar from './IOPWindLidar';
 import IOPVocsTable from './IOPVocsTable';
 import IOPAerosolTable from './IOPAerosolTable';
 import IOPLcsTable from './IOPLcsTable';
@@ -51,21 +50,14 @@ function calcDays(start: string, end: string): number {
   ) + 1;
 }
 
-/** 從風光達 dates 計算屬於此 IOP 官方期間內的天數 */
-function calcWindDays(dates: string[], iopStart: string, iopEnd: string): number {
-  return dates.filter((d) => d >= iopStart && d <= iopEnd).length;
-}
-
 type IOPSubTab = 'spatial-pm25' | 'wind-lidar' | 'vocs' | 'aerosol' | 'lcs' | 'hg' | 'uas' | 'mpl';
 
 // ── IOP 選擇卡片（橫向） ─────────────────────────────────────────────────────
 function IOPCard({
   iop,
-  windDays,
   onClick,
 }: {
   iop: IOPSummary;
-  windDays: number;
   onClick: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -73,6 +65,7 @@ function IOPCard({
   const hasAerosolData = iop.aerosol_samples > 0;
   const lcsSites = iop.lcs_sites ?? 0;
   const hgSamples = iop.hg_samples ?? 0;
+  const windDays = iop.wind_lidar_days ?? 0;
   const officialDays = calcDays(iop.start_date, iop.end_date);
   const startZH = formatDateZH(iop.start_date);
   const endZH   = formatDateZH(iop.end_date);
@@ -418,19 +411,20 @@ function IOPViewInner() {
   const [error, setError]             = useState<string | null>(null);
   const mountedRef = useRef(true);
   const restoredRef = useRef(false);
+  const stationsFetchedRef = useRef(false);  // 避免重複 prefetch
 
   useEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
 
+  // 只打 fetchIOPs()，不等 fetchStations()，頁面立刻顯示
   useEffect(() => {
     setLoading(true);
-    Promise.all([fetchIOPs(), fetchStations()])
-      .then(([iopData, stationData]) => {
+    fetchIOPs()
+      .then((iopData) => {
         if (!mountedRef.current) return;
         setIops(iopData);
-        setStations(stationData);
 
         // 從 URL query 恢復 state（由 instruments 頁面返回時帶入）
         if (!restoredRef.current) {
@@ -442,6 +436,8 @@ function IOPViewInner() {
             if (match) {
               setSelectedIop(match);
               setSubTab(fromSubtab ?? 'wind-lidar');
+              // 從 URL 直接進入 IOP 詳細頁，立刻 prefetch stations
+              triggerStationsPrefetch();
             }
           }
         }
@@ -455,9 +451,25 @@ function IOPViewInner() {
       });
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps
 
+  // prefetch stations（只跑一次）
+  const triggerStationsPrefetch = () => {
+    if (stationsFetchedRef.current) return;
+    stationsFetchedRef.current = true;
+    fetchStations()
+      .then((data) => {
+        if (!mountedRef.current) return;
+        setStations(data);
+      })
+      .catch(() => {
+        // prefetch 失敗靜默忽略，IOPWindLidar 收到 null 會自己處理
+        stationsFetchedRef.current = false;  // 允許重試
+      });
+  };
+
   const handleSelectIop = (iop: IOPSummary) => {
     setSelectedIop(iop);
     setSubTab('spatial-pm25');
+    triggerStationsPrefetch();  // 點進 IOP 時立刻在背景取 stations
   };
 
   const handleBack = () => {
@@ -516,7 +528,6 @@ function IOPViewInner() {
             <IOPCard
               key={iop.iop_id}
               iop={iop}
-              windDays={stationInfo ? calcWindDays(stationInfo.dates, iop.start_date, iop.end_date) : 0}
               onClick={() => handleSelectIop(iop)}
             />
           ))}
@@ -611,20 +622,12 @@ function IOPViewInner() {
             <IOPSpatialPM25 iopId={selectedIop.iop_id} />
           )}
           {subTab === 'wind-lidar' && (
-            stationInfo ? (
-              <IOPWindLidar
-                stationInfo={stationInfo}
-                iopId={selectedIop.iop_id}
-                iopStart={selectedIop.start_date}
-                iopEnd={selectedIop.end_date}
-              />
-            ) : (
-              <div style={{ padding: '40px 24px', textAlign: 'center', color: C.hint,
-                background: '#fff', borderRadius: 16, boxShadow: C.glassShadow,
-                fontSize: 14, fontWeight: 600 }}>
-                目前無可用風光達測站資料
-              </div>
-            )
+            <IOPWindLidar
+              stationInfo={stationInfo}
+              iopId={selectedIop.iop_id}
+              iopStart={selectedIop.start_date}
+              iopEnd={selectedIop.end_date}
+            />
           )}
           {subTab === 'vocs' && (
             <IOPVocsTable

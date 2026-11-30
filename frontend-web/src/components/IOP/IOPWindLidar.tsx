@@ -9,7 +9,7 @@
  */
 
 import dynamic from 'next/dynamic';
-import { Component, type ErrorInfo, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Component, type ErrorInfo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Wind } from 'lucide-react';
 import IOPDateSlider from './IOPDateSlider';
@@ -72,11 +72,15 @@ class ChartErrorBoundary extends Component<{ children: ReactNode }, { hasError: 
 
 // ── 主元件 ───────────────────────────────────────────────────────────────────
 interface IOPWindLidarProps {
-  stationInfo: StationInfo;
+  stationInfo: StationInfo | null;   // null = prefetch 尚未完成
   iopId: string;
   iopStart: string;
   iopEnd: string;
 }
+
+// 高度上限選項（km）
+const HEIGHT_OPTIONS = [0.5, 1.0, 1.5] as const;
+const DEFAULT_HEIGHT = 1.0;
 
 export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: IOPWindLidarProps) {
   const router = useRouter();
@@ -88,11 +92,12 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
   }, []);
 
   // 篩選風光達日期：僅保留 iopStart ～ iopEnd 之間有資料的日期，升冪排序
-  const filteredDates = [...stationInfo.dates]
-    .filter((d) => d >= iopStart && d <= iopEnd)
-    .sort();
+  const filteredDates = stationInfo
+    ? [...stationInfo.dates].filter((d) => d >= iopStart && d <= iopEnd).sort()
+    : [];
 
   const [selectedDate, setSelectedDate] = useState<string>('');
+  const [heightMax, setHeightMax]       = useState<number>(DEFAULT_HEIGHT);
   const [plotData, setPlotData]         = useState<PlotData | null>(null);
   const [loading, setLoading]           = useState(false);
   const [error, setError]               = useState<string | null>(null);
@@ -109,14 +114,14 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
   }, [iopStart, iopEnd]);
 
   useEffect(() => {
-    if (!selectedDate) return;
+    if (!selectedDate || !stationInfo) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
     setPlotData(null);
     setSharedXRange(null);
 
-    fetchPlotData(stationInfo.station, selectedDate, 1.5)
+    fetchPlotData(stationInfo.station, selectedDate)
       .then((data) => {
         if (cancelled || !mountedRef.current) return;
         setPlotData(data);
@@ -130,7 +135,22 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
       });
 
     return () => { cancelled = true; };
-  }, [selectedDate, stationInfo.station]);
+  }, [selectedDate, stationInfo]);  // heightMax 不是依賴項
+
+  // 依 heightMax 前端 slice（不重新 fetch）
+  const filteredPlotData = useMemo(() => {
+    if (!plotData) return null;
+    const cutIdx = plotData.heightsKm.findLastIndex((h) => h <= heightMax);
+    if (cutIdx < 0) return null;
+    if (cutIdx === plotData.heightsKm.length - 1) return plotData;
+    return {
+      ...plotData,
+      heightsKm: plotData.heightsKm.slice(0, cutIdx + 1),
+      panels: Object.fromEntries(
+        Object.entries(plotData.panels).map(([k, v]) => [k, { ...v, z: v.z.slice(0, cutIdx + 1) }])
+      ) as unknown as PlotData['panels'],
+    };
+  }, [plotData, heightMax]);
 
   const handleRelayout = (event: Record<string, unknown>) => {
     if (event['xaxis.range[0]'] && event['xaxis.range[1]']) {
@@ -147,7 +167,7 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* ── 控制列白框：測站資訊 + 儀器介紹按鈕 + 日期滑桿 ── */}
+      {/* ── 控制列白框 ── */}
       <div
         style={{
           background: C.glass,
@@ -160,27 +180,58 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
           gap: 16,
         }}
       >
-        {/* 第一行：測站資訊 + 儀器介紹按鈕 */}
+        {/* 第一行：測站資訊 + 高度上限 + 儀器介紹按鈕 */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ fontSize: 14, color: C.rose, fontWeight: 800 }}>
-            測站：{stationInfo.station}
+            {stationInfo ? `測站：${stationInfo.station}` : '載入中…'}
           </div>
-          <button
-            className="iop-instrument-info-btn"
-            onClick={() => router.push(`/instruments?tab=wind-lidar&from_iop=${iopId}&from_subtab=wind-lidar`)}
-            title="前往風光達儀器介紹"
-          >
-            <Wind size={13} strokeWidth={2.2} />
-            <span className="iop-instrument-info-btn-label">風光達是什麼？</span>
-            <span className="iop-instrument-info-btn-hover-text">移動到儀器介紹 →</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {/* 高度上限 */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 12, color: C.muted, fontWeight: 700, whiteSpace: 'nowrap' }}>高度上限</span>
+              <div style={{ display: 'flex', gap: 4 }}>
+                {HEIGHT_OPTIONS.map((h) => {
+                  const isActive = h === heightMax;
+                  return (
+                    <button
+                      key={h}
+                      onClick={() => setHeightMax(h)}
+                      style={{
+                        padding: '5px 11px', borderRadius: 999,
+                        border: `1.5px solid ${isActive ? C.rose : C.roseBorder}`,
+                        background: isActive ? C.rose : 'transparent',
+                        color: isActive ? '#fff' : C.rose,
+                        fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                        fontFamily: 'inherit', transition: 'all 0.15s',
+                      }}
+                    >
+                      {h} km
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <button
+              className="iop-instrument-info-btn"
+              onClick={() => router.push(`/instruments?tab=wind-lidar&from_iop=${iopId}&from_subtab=wind-lidar`)}
+              title="前往風光達儀器介紹"
+            >
+              <Wind size={13} strokeWidth={2.2} />
+              <span className="iop-instrument-info-btn-label">風光達是什麼？</span>
+              <span className="iop-instrument-info-btn-hover-text">移動到儀器介紹 →</span>
+            </button>
+          </div>
         </div>
 
         {/* 灰色分隔線 */}
         <div style={{ height: 1, background: 'rgba(30,58,95,0.10)' }} />
 
         {/* 第二行：日期滑桿 */}
-        {filteredDates.length > 0 ? (
+        {!stationInfo ? (
+          <div style={{ textAlign: 'center', color: C.hint, fontSize: 13, fontWeight: 600 }}>
+            載入中…
+          </div>
+        ) : filteredDates.length > 0 ? (
           <IOPDateSlider
             dates={filteredDates}
             selected={selectedDate}
@@ -195,7 +246,7 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
         )}
       </div>
 
-      {/* 圖表區：五個面板縱向排列 */}
+      {/* 圖表區 */}
       {filteredDates.length > 0 && (
         <>
           {loading && (
@@ -215,18 +266,18 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
             </div>
           )}
 
-          {!loading && !error && plotData && (
+          {!loading && !error && filteredPlotData && (
             <ChartErrorBoundary>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {PANEL_CONFIGS.map((cfg) => {
-                  const panel = plotData.panels[cfg.key];
+                  const panel = filteredPlotData.panels[cfg.key];
                   if (!panel) return null;
                   return (
                     <WindLidarPanel
                       key={`${selectedDate}-${cfg.key}`}
                       title={cfg.title}
-                      times={plotData.times}
-                      heightsKm={plotData.heightsKm}
+                      times={filteredPlotData.times}
+                      heightsKm={filteredPlotData.heightsKm}
                       z={panel.z}
                       colorscale={cfg.colorscale}
                       zmin={cfg.zmin}
@@ -236,7 +287,7 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
                       arrowType={cfg.arrowType}
                       wdirZ={
                         cfg.showArrows && cfg.arrowType === 'horizontal'
-                          ? plotData.panels.wind_direction?.z
+                          ? filteredPlotData.panels.wind_direction?.z
                           : undefined
                       }
                       xRange={sharedXRange}
