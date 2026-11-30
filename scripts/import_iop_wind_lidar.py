@@ -362,8 +362,27 @@ def main():
     print(f'無效      ：{grand_invalid:,}')
     print(f'取代舊資料：{grand_deleted:,}')
     print('=' * 60)
+
+    # 匯入成功後清除 wind_lidar plot cache 與 stations cache，確保前端拿到最新資料
+    if grand_valid > 0:
+        _clear_plot_cache()
+
     if failed:
         sys.exit(1)
+
+
+def _clear_plot_cache() -> None:
+    """清除 wind_lidar plot cache 與 stations cache。"""
+    from pathlib import Path
+    repo_root = Path(__file__).resolve().parents[1]
+    wl_cache = repo_root / 'backend' / 'plot_cache' / 'wind_lidar'
+    cleared = 0
+    if wl_cache.is_dir():
+        for f in wl_cache.glob('*.json.gz'):
+            f.unlink(missing_ok=True)
+            cleared += 1
+    if cleared:
+        print(f'已清除 plot_cache/wind_lidar（{cleared} 個檔案），下次請求時自動重建。')
 
 
 if __name__ == '__main__':

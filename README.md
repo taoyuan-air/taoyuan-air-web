@@ -25,11 +25,11 @@ taoyuan-air/
 ```
 
 > **plot_cache 說明**
-> 快取檔不進 git（由 `backend/plot_cache/.gitignore` 排除）。
+> 快取檔不進 git（由根目錄 `.gitignore` 的 `backend/plot_cache/**/*.json.gz` 規則排除）。
 > 資料夾結構由 `.gitkeep` 保留。
 > 部署到新環境後，資料夾會自動建立（FastAPI 啟動時 `mkdir -p`），
 > 第一次有使用者請求該日資料時產生快取，之後同一天直接從磁碟回應，不再查 DB。
-> 如需手動清除快取，刪除對應的 `.json.gz` 即可。
+> 如需手動清除快取，刪除對應的 `.json.gz` 即可；或匯入新資料後 `import_iop_*.py` 會自動清除快取。
 
 ## 快速開始
 

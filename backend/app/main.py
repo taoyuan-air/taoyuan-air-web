@@ -1,11 +1,13 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from .config import settings
 from .routers import auth, exam_point, explorer, naqo, teds_point, user, uav, wind_lidar, moe, cwa, iop, mpl
 
 app = FastAPI(title="Taoyuan Air Auth API", version="1.0.0")
 
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.FRONTEND_URL],

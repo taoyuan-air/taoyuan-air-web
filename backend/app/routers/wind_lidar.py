@@ -167,12 +167,14 @@ async def list_stations(db: AsyncSession = Depends(get_db)):
     if _stations_cache and now - _stations_cache[0] < _STATIONS_TTL:
         return JSONResponse(_stations_cache[1], headers={"X-Cache": "HIT"})
 
-    # 2. 磁碟（Server 重啟後仍有效）
+    # 2. 磁碟（Server 重啟後仍有效；超過 TTL 視為過期）
     if _STATIONS_CACHE_PATH.exists():
-        data = _read_disk_cache(_STATIONS_CACHE_PATH)
-        if data is not None:
-            _stations_cache = (now, data)
-            return JSONResponse(data, headers={"X-Cache": "DISK"})
+        age = now - _STATIONS_CACHE_PATH.stat().st_mtime
+        if age < _STATIONS_TTL:
+            data = _read_disk_cache(_STATIONS_CACHE_PATH)
+            if data is not None:
+                _stations_cache = (now, data)
+                return JSONResponse(data, headers={"X-Cache": "DISK"})
 
     result = await db.execute(
         text("""

@@ -220,8 +220,10 @@ async def get_mpl_plot_data(
     if station_row is None:
         raise HTTPException(status_code=404, detail=f"找不到測站：{station}")
 
-    range_km: List[float] = station_row["range_km"]  # 完整高度陣列，1000 層，0.015～29.985 km
-    heights_km = range_km   # 完整回傳，heightMax 由前端 slice
+    range_km: List[float] = station_row["range_km"]
+    # 限制到 8 km（前端選單最大值），避免傳輸 30 km 完整陣列
+    MPL_HEIGHT_MAX_KM = 8.0
+    heights_km = [h for h in range_km if h <= MPL_HEIGHT_MAX_KM]
 
     # 台灣時間的「當天」對應 UTC 範圍
     tw_date   = datetime.strptime(date, "%Y-%m-%d")

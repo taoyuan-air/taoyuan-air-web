@@ -37,7 +37,7 @@ _iop_list_cache: Optional[tuple[float, list]] = None
 def _calc_wind_lidar_days(iop_start: str, iop_end: str) -> int:
     """
     從 wind_lidar 的 stations cache 直接算，不打 DB。
-    cache 冷（None）時回傳 -1，呼叫端改用 DB 子查詢。
+    cache 冷（None）時回傳 -1，呼叫端改用輕量查詢。
     """
     cache = _wl_module._stations_cache
     if cache is None:
@@ -49,6 +49,35 @@ def _calc_wind_lidar_days(iop_start: str, iop_end: str) -> int:
             if iop_start <= d <= iop_end:
                 days.add(d)
     return len(days)
+
+
+async def _warm_stations_cache(db: AsyncSession) -> None:
+    """
+    stations cache 冷啟動時呼叫：用 GROUP BY 查詢取日期清單，
+    結果回填 _wl_module._stations_cache（後續 iop 請求直接命中）。
+    同時寫磁碟 cache。
+    """
+    from collections import defaultdict as _dd
+    result = await db.execute(
+        text("""
+            SELECT station_id,
+                   TO_CHAR(measure_time + INTERVAL '8 hours', 'YYYY-MM-DD') AS date_str
+            FROM wind_lidar_data
+            GROUP BY station_id,
+                     TO_CHAR(measure_time + INTERVAL '8 hours', 'YYYY-MM-DD')
+            ORDER BY station_id ASC, date_str DESC
+        """)
+    )
+    station_dates: dict = _dd(list)
+    for sid, d in result.fetchall():
+        station_dates[sid].append(d)
+    response_list = [
+        {"station": sid, "dates": dates}
+        for sid, dates in sorted(station_dates.items())
+    ]
+    now = time.time()
+    _wl_module._stations_cache = (now, response_list)
+    _wl_module._write_disk_cache(_wl_module._STATIONS_CACHE_PATH, response_list)
 
 SAMPLING_TYPE_LABELS = {"trigger": "觸發採樣", "uav": "無人機採樣"}
 
@@ -171,21 +200,10 @@ async def list_iops(db: AsyncSession = Depends(get_db)):
     )
     hg_count = "(SELECT COUNT(*) FROM iop_hg_samples h WHERE h.iop_id = e.iop_id)" if exists[1] else "0"
 
-    # 判斷 wind_lidar_days 能否從 stations cache 直接拿
-    # 如果 cache 是冷的，才在 SQL 加子查詢（慢，但只發生一次）
-    use_cache_for_wl = _calc_wind_lidar_days("0000-00-00", "9999-99-99") >= 0  # 只是測試 cache 是否熱
-
-    if use_cache_for_wl:
-        # cache 熱：SQL 不需要掃 wind_lidar_data
-        wl_days_sql = "0"
-    else:
-        # cache 冷：用 DB 子查詢（結果算出來之後 cache 也會熱，下次就不會來這裡）
-        wl_days_sql = """(SELECT COUNT(DISTINCT
-                DATE(measure_time + INTERVAL '8 hours'))
-             FROM wind_lidar_data
-             WHERE DATE(measure_time + INTERVAL '8 hours') >= e.start_date
-               AND DATE(measure_time + INTERVAL '8 hours') <= e.end_date
-            )"""
+    # wind_lidar_days：優先從 stations cache 讀（0ms），cache 冷時先暖機再算
+    cache_hot = _calc_wind_lidar_days("0000-00-00", "9999-99-99") >= 0
+    if not cache_hot:
+        await _warm_stations_cache(db)   # 跑一次 GROUP BY，結果回填 cache
 
     result = await db.execute(text(f"""
         SELECT e.iop_id, e.iop_name, e.start_date, e.end_date, e.description,
@@ -196,20 +214,17 @@ async def list_iops(db: AsyncSession = Depends(get_db)):
             (SELECT COUNT(*) FROM iop_aerosol_samples a
             WHERE a.iop_id = e.iop_id)                                 AS aerosol_samples,
             {lcs_count}                                                AS lcs_sites,
-            {hg_count}                                                 AS hg_samples,
-            {wl_days_sql}                                              AS wind_lidar_days
+            {hg_count}                                                 AS hg_samples
         FROM iop_events e
         ORDER BY e.start_date
     """))
     rows = [dict(r) for r in result.mappings().all()]
 
-    # 如果 SQL 裡 wind_lidar_days 是 0（cache 熱），用 Python 補上正確值
-    if use_cache_for_wl:
-        for row in rows:
-            row["wind_lidar_days"] = _calc_wind_lidar_days(
-                str(row["start_date"]), str(row["end_date"])
-            )
-
+    # wind_lidar_days 永遠從（現在已熱的）cache 算
+    for row in rows:
+        row["wind_lidar_days"] = _calc_wind_lidar_days(
+            str(row["start_date"]), str(row["end_date"])
+        )
     iop_list = [IOPSummary(**r) for r in rows]
     _iop_list_cache = (now, iop_list)
     return iop_list
