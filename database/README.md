@@ -25,6 +25,8 @@
 | `iop_mpl_schema.sql` | 6. IOP | miniMPL 微脈衝光達（一個時間一列，1000 層 NRB 存成陣列） |
 | `aod_schema.sql` | 待老師確認是否保留 | MAIAC 衛星 AOD 與 PM2.5 補值模型特徵 |
 | `auth_schema.sql` | 網站 | 登入帳號 |
+| `rbac_schema.sql` | 網站 | 角色（user / moderator / admin）、email 驗證 token、稽核紀錄 |
+| `articles_schema.sql` | 網站 | 健康科普文章、修訂、檢舉 |
 
 `iop_*` 開頭的表都有 `iop_id` 欄位（FK → `iop_events`）；`uav_*`、`wind_lidar_*` 沒有，網頁依 `iop_events` 的起訖日期篩選。
 
@@ -53,6 +55,8 @@ $DB < database/wind_lidar_schema.sql
 $DB < database/iop_mpl_schema.sql
 $DB < database/aod_schema.sql
 $DB < database/auth_schema.sql
+$DB < database/rbac_schema.sql        # 需在 auth_schema 之後
+$DB < database/articles_schema.sql    # 需在 rbac_schema 之後
 ```
 
 所有 schema 都可重複執行（已存在的表會略過）。
