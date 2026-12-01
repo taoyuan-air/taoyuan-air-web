@@ -103,9 +103,19 @@ async def _ensure_iop(db: AsyncSession, iop_id: str) -> None:
         raise HTTPException(status_code=404, detail=f"找不到 IOP：{iop_id}")
 
 
+_ALLOWED_VARIABLE_TABLES: frozenset[str] = frozenset({
+    "iop_vocs_variables",
+    "iop_aerosol_variables",
+    "iop_lcs_variables",
+    "iop_hg_variables",
+})
+
+
 async def _load_variables(
     db: AsyncSession, ids: Optional[list[int]], table: str = "iop_vocs_variables"
 ) -> list[VOCsVariable]:
+    if table not in _ALLOWED_VARIABLE_TABLES:
+        raise HTTPException(status_code=500, detail=f"不允許的資料表名稱：{table}")
     sql = f"SELECT variables_id, variables_name, unit FROM {table}"
     params = {}
     if ids:

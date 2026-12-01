@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { authApi } from './api-client';
-import type { UserProfile } from './auth-utils';
+import type { UserProfile, Permission } from './auth-utils';
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -10,6 +10,9 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  can: (permission: Permission) => boolean;
+  role: UserProfile['role'] | null;
+  blocked: Partial<Record<Permission, string>>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -33,24 +36,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let isMounted = true;
-
     const initAuth = async () => {
       try {
         await refreshUser();
       } catch (error) {
-        console.error("Auth initialization failed:", error);
+        console.error('Auth initialization failed:', error);
       } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
+        if (isMounted) setLoading(false);
       }
     };
-
     initAuth();
-
-    return () => {
-      isMounted = false;
-    };
+    return () => { isMounted = false; };
   }, [refreshUser]);
 
   const login = useCallback(
@@ -71,8 +67,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
+  const can = useCallback(
+    (permission: Permission) => {
+      return user?.permissions?.includes(permission) ?? false;
+    },
+    [user],
+  );
+
+  const blocked = user?.blocked_permissions ?? {};
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{
+      user, loading, login, logout, refreshUser,
+      can, role: user?.role ?? null, blocked,
+    }}>
       {children}
     </AuthContext.Provider>
   );

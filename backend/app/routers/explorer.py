@@ -95,7 +95,24 @@ def _history_record(row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     }
 
 
+_ALLOWED_HISTORY_TABLES: frozenset[str] = frozenset({
+    "moe_hourly_data",
+    "tydep_hourly_data",
+    "naqo_hourly_data",
+    "cwa_hourly_data",
+})
+
+_ALLOWED_STATION_TABLES: frozenset[str] = frozenset({
+    "moe_stations",
+    "tydep_stations",
+    "naqo_stations",
+    "cwa_stations",
+})
+
+
 async def _table_exists(db: AsyncSession, table_name: str) -> bool:
+    if table_name not in _ALLOWED_HISTORY_TABLES:
+        raise ValueError(f"不允許的資料表名稱：{table_name}")
     result = await db.execute(
         text("SELECT to_regclass(:table_name) IS NOT NULL"),
         {"table_name": f"public.{table_name}"},
@@ -104,6 +121,8 @@ async def _table_exists(db: AsyncSession, table_name: str) -> bool:
 
 
 async def _get_latest(db: AsyncSession, table_name: str) -> Optional[str]:
+    if table_name not in _ALLOWED_HISTORY_TABLES:
+        raise ValueError(f"不允許的資料表名稱：{table_name}")
     result = await db.execute(text(f"SELECT MAX(monitor_date) FROM {table_name}"))
     val = result.scalar()
     return val.strftime("%Y-%m-%d") if val else None
@@ -120,6 +139,10 @@ async def _fetch_air_history(
     # TYDEP 的欄位叫 parameter_eng_name，MOE、NAQO 是 pollutant_eng_name
     if parameter_column not in {"pollutant_eng_name", "parameter_eng_name"}:
         raise ValueError(f"unsupported parameter column: {parameter_column}")
+    if table_name not in _ALLOWED_HISTORY_TABLES:
+        raise ValueError(f"不允許的資料表名稱：{table_name}")
+    if station_table not in _ALLOWED_STATION_TABLES:
+        raise ValueError(f"不允許的 station 資料表名稱：{station_table}")
     if not await _table_exists(db, table_name):
         return []
 

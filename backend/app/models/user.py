@@ -17,8 +17,8 @@ class User(Base):
     default_district = Column(String(20))
     sensitivity = Column(String(20), default="一般民眾")
     has_respiratory = Column(Boolean, default=False)
-    has_elderly = Column(Boolean, default=False) 
-    has_child = Column(Boolean, default=False)    
+    has_elderly = Column(Boolean, default=False)
+    has_child = Column(Boolean, default=False)
     two_factor_enabled = Column(Boolean, default=False)
     notif_pm25 = Column(Boolean, default=True)
     notif_aqi = Column(Boolean, default=True)
@@ -28,6 +28,12 @@ class User(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now())
     password_changed_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    # RBAC 欄位（由 rbac_schema.sql 新增）
+    role = Column(String(20), nullable=False, default="user")
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    expert_title = Column(String(50), nullable=True)
+    last_article_submitted_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class RefreshToken(Base):

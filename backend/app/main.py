@@ -4,6 +4,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from .config import settings
 from .routers import auth, exam_point, explorer, naqo, teds_point, user, uav, wind_lidar, moe, cwa, iop, mpl
+from .routers import articles, review
 
 app = FastAPI(title="Taoyuan Air Auth API", version="1.0.0")
 
@@ -28,6 +29,8 @@ app.include_router(cwa.router, prefix="/api")
 app.include_router(moe.router, prefix="/api")
 app.include_router(iop.router, prefix="/api")
 app.include_router(mpl.router, prefix="/api")
+app.include_router(articles.router, prefix="/api")
+app.include_router(review.router, prefix="/api")
 
 
 @app.get("/health")

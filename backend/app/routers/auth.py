@@ -8,7 +8,7 @@ from ..core.deps import get_current_user
 
 from ..database import get_db
 from ..models.user import User, RefreshToken
-from ..schemas.user import UserRegister, UserLogin, UserPublic, TokenResponse
+from ..schemas.user import UserRegister, UserLogin, UserPublic, TokenResponse, to_public
 from ..core.security import (
     hash_password, verify_password,
     create_access_token, create_refresh_token, hash_token,
@@ -44,7 +44,7 @@ async def register(body: UserRegister, db: AsyncSession = Depends(get_db)):
     db.add(user)
     await db.flush()
     await db.refresh(user)
-    return user
+    return to_public(user)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -113,4 +113,4 @@ async def logout(response: Response, refresh_token: str = Cookie(default=None), 
 
 @router.get("/me", response_model=UserPublic)
 async def me(current_user: User = Depends(get_current_user)):
-    return current_user
+    return to_public(current_user)

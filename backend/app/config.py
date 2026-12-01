@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     CWA_API_KEY: Optional[str] = None
     MOE_API_KEY: Optional[str] = None
 
+    # 文章系統設定
+    ARTICLE_SUBMIT_COOLDOWN_MINUTES: int = 15
+    EMAIL_VERIFICATION_REQUIRED: bool = False   # 預設關閉，待 SMTP 設定後開啟
+
     class Config:
         env_file = ".env"
 

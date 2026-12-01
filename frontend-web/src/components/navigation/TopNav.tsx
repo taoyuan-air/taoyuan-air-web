@@ -13,6 +13,7 @@ const navItems = [
   { href: '/explorer',    label: '測站列表' },
   { href: '/events',      label: '事件記錄' },
   { href: '/health',      label: '健康防護' },
+  { href: '/articles',    label: '健康科普' },
 ];
 
 export function TopNav() {
