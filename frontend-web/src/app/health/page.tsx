@@ -54,130 +54,38 @@ const DISTRICT_EXTENDED: Record<string, { no2: number; so2: number; co: number; 
   復興區: { no2: 5,  so2: 1.2, co: 0.20, pm10: 20 },
 };
 
-/* ── 污染物六等級判斷（對齊 AQI 標準色） ────────────── */
-interface PollutantLevel { label: string; color: string; min: number; max: number }
+/* ── 污染物名稱 JSX（供等級列使用） ─────────────────── */
+const POLLUTANT_NAME_JSX: Record<PollutantKey, React.ReactNode> = {
+  'PM2.5': <><span style={{ fontSize: 12, fontWeight: 800 }}>PM</span><sub style={{ fontSize: 8, fontWeight: 700 }}>2.5</sub></>,
+  'PM10':  <><span style={{ fontSize: 12, fontWeight: 800 }}>PM</span><sub style={{ fontSize: 8, fontWeight: 700 }}>10</sub></>,
+  'O₃':   <><span style={{ fontSize: 12, fontWeight: 800 }}>O</span><sub style={{ fontSize: 8, fontWeight: 700 }}>3</sub></>,
+  'NO₂':  <><span style={{ fontSize: 12, fontWeight: 800 }}>NO</span><sub style={{ fontSize: 8, fontWeight: 700 }}>2</sub></>,
+  'SO₂':  <><span style={{ fontSize: 12, fontWeight: 800 }}>SO</span><sub style={{ fontSize: 8, fontWeight: 700 }}>2</sub></>,
+  'CO':   <span style={{ fontSize: 12, fontWeight: 800 }}>CO</span>,
+};
 
-function getPollutantLevels(key: PollutantKey): PollutantLevel[] {
-  // 對照環境部濃度對照表，6 段對應 AQI_LEVELS id 1~6
+/* ── 污染物六等級判斷（對齊 AQI 標準色） ────────────── */
+function getPollutantStatus(key: PollutantKey, value: number): { status: string; color: string } {
   const table: Record<PollutantKey, Array<[number, number]>> = {
     'PM2.5': [[0,12.4],[12.5,30.4],[30.5,50.4],[50.5,125.4],[125.5,225.4],[225.5,500]],
     'PM10':  [[0,30],[31,75],[76,190],[191,354],[355,424],[425,604]],
-    'O₃':   [[0,54],[55,70],[71,85],[86,105],[106,200],[201,604]],   // ppb (8h)
+    'O₃':   [[0,54],[55,70],[71,85],[86,105],[106,200],[201,604]],
     'NO₂':  [[0,21],[22,100],[101,360],[361,649],[650,1249],[1250,2049]],
     'SO₂':  [[0,8],[9,65],[66,160],[161,304],[305,604],[605,1004]],
     'CO':   [[0,4.4],[4.5,9.4],[9.5,12.4],[12.5,15.4],[15.5,30.4],[30.5,50.4]],
   };
-  return AQI_LEVELS.map((l, i) => ({
-    label: l.label,
-    color: l.hex,
-    min: table[key][i][0],
-    max: table[key][i][1],
-  }));
-}
-
-function getPollutantStatus(key: PollutantKey, value: number): { status: string; color: string; levelIdx: number } {
-  const levels = getPollutantLevels(key);
-  for (let i = 0; i < levels.length; i++) {
-    if (value <= levels[i].max) return { status: levels[i].label, color: levels[i].color, levelIdx: i };
+  const ranges = table[key];
+  for (let i = 0; i < ranges.length; i++) {
+    if (value <= ranges[i][1]) return { status: AQI_LEVELS[i].label, color: AQI_LEVELS[i].hex };
   }
-  const last = levels[levels.length - 1];
-  return { status: last.label, color: last.color, levelIdx: levels.length - 1 };
+  const last = AQI_LEVELS[AQI_LEVELS.length - 1];
+  return { status: last.label, color: last.hex };
 }
 
 /* ── 污染物定義 ──────────────────────────────────────── */
 type PollutantKey = 'PM2.5' | 'PM10' | 'O₃' | 'NO₂' | 'SO₂' | 'CO';
 
-const POLLUTANT_META: Array<{
-  key: PollutantKey;
-  nameJsx: React.ReactNode;
-  unit: string;
-  desc: string;
-  arcMax: number;
-  markerVal: number;
-  markerLabel: string;
-}> = [
-  {
-    key: 'PM2.5',
-    nameJsx: <><span style={{ fontSize: 17, fontWeight: 800, lineHeight: 1 }}>PM</span><sub style={{ fontSize: 11, fontWeight: 700 }}>2.5</sub></>,
-    unit: 'μg/m³', arcMax: 150, markerVal: 12.4, markerLabel: '12.4',
-    desc: '0.5×前12小時平均 + 0.5×前4小時平均',
-  },
-  {
-    key: 'O₃',
-    nameJsx: <><span style={{ fontSize: 17, fontWeight: 800, lineHeight: 1 }}>O</span><sub style={{ fontSize: 11, fontWeight: 700 }}>3</sub></>,
-    unit: 'ppb', arcMax: 200, markerVal: 54, markerLabel: '54',
-    desc: '最近連續 8 小時移動平均值',
-  },
-  {
-    key: 'PM10',
-    nameJsx: <><span style={{ fontSize: 17, fontWeight: 800, lineHeight: 1 }}>PM</span><sub style={{ fontSize: 11, fontWeight: 700 }}>10</sub></>,
-    unit: 'μg/m³', arcMax: 350, markerVal: 30, markerLabel: '30',
-    desc: '0.5×前12小時平均 + 0.5×前4小時平均',
-  },
-  {
-    key: 'NO₂',
-    nameJsx: <><span style={{ fontSize: 17, fontWeight: 800, lineHeight: 1 }}>NO</span><sub style={{ fontSize: 11, fontWeight: 700 }}>2</sub></>,
-    unit: 'ppb', arcMax: 500, markerVal: 21, markerLabel: '21',
-    desc: '即時濃度值',
-  },
-  {
-    key: 'SO₂',
-    nameJsx: <><span style={{ fontSize: 17, fontWeight: 800, lineHeight: 1 }}>SO</span><sub style={{ fontSize: 11, fontWeight: 700 }}>2</sub></>,
-    unit: 'ppb', arcMax: 300, markerVal: 8, markerLabel: '8',
-    desc: '即時濃度值',
-  },
-  {
-    key: 'CO',
-    nameJsx: <span style={{ fontSize: 17, fontWeight: 800, lineHeight: 1 }}>CO</span>,
-    unit: 'ppm', arcMax: 15, markerVal: 4.4, markerLabel: '4.4',
-    desc: '最近連續 8 小時移動平均值',
-  },
-];
-
-/* ── 半圓弧 (dashboard GaugeArc 移植) ───────────────── */
-const ARC_R   = 45;
-const ARC_CX  = 55;
-const ARC_CY  = 58;
-const ARC_LEN = Math.PI * ARC_R;
-
-function polarToXY(angleDeg: number) {
-  const rad = (Math.PI * (180 - angleDeg)) / 180;
-  return { x: ARC_CX + ARC_R * Math.cos(rad), y: ARC_CY - ARC_R * Math.sin(rad) };
-}
-
-function PollutantArc({ value, max, markerVal, markerLabel, color, unit, animKey }: {
-  value: number; max: number; markerVal: number; markerLabel: string;
-  color: string; unit: string; animKey: string;
-}) {
-  const dashOffset = ARC_LEN * (1 - Math.min(value / max, 1));
-  const markerAngle = Math.min(markerVal / max, 1) * 180;
-  const mp  = polarToXY(markerAngle);
-  const rad = (Math.PI * (180 - markerAngle)) / 180;
-  const lx  = ARC_CX + (ARC_R + 14) * Math.cos(rad);
-  const ly  = ARC_CY - (ARC_R + 14) * Math.sin(rad);
-  return (
-    <svg width={190} height={80} viewBox="-10 0 120 68" aria-hidden="true"
-      style={{ display: 'block', margin: '0 auto', overflow: 'visible', width: 152, height: 68 }}>
-      <path d={`M 10 58 A ${ARC_R} ${ARC_R} 0 0 1 100 58`}
-        fill="none" stroke="rgba(0,0,0,0.08)" strokeWidth={7} strokeLinecap="round" />
-      <path
-        key={`arc-${animKey}`}
-        d={`M 10 58 A ${ARC_R} ${ARC_R} 0 0 1 100 58`}
-        fill="none" stroke={color} strokeWidth={7} strokeLinecap="round"
-        strokeDasharray={ARC_LEN} strokeDashoffset={ARC_LEN}
-      >
-        <animate attributeName="stroke-dashoffset"
-          from={ARC_LEN} to={dashOffset}
-          dur="0.8s" fill="freeze" calcMode="linear" />
-      </path>
-      <line x1={mp.x} y1={mp.y} x2={lx} y2={ly}
-        stroke="rgba(0,0,0,0.28)" strokeWidth={1.5} strokeLinecap="round" />
-      <text x={lx} y={ly - 3} fontSize={9} fill="#aaa" textAnchor="middle">{markerLabel}</text>
-      <text x={ARC_CX} y={52} fontSize={20} fontWeight={700} fill={color} textAnchor="middle">{value}</text>
-      <text x={ARC_CX} y={63} fontSize={9}  fill="#aaa" textAnchor="middle">{unit}</text>
-    </svg>
-  );
-}
+const POLLUTANT_KEYS: PollutantKey[] = ['PM2.5', 'O₃', 'PM10', 'NO₂', 'SO₂', 'CO'];
 
 /* ── Tooltip（共用，藍色主題，含動畫 + 修正三角形） ─── */
 function Tooltip({ children, borderColor }: { children: React.ReactNode; borderColor?: string }) {
@@ -217,166 +125,6 @@ function Tooltip({ children, borderColor }: { children: React.ReactNode; borderC
         borderRight: '5px solid transparent',
         borderTop: '5px solid #EBF3FE',
       }} />
-    </div>
-  );
-}
-
-/* ── 污染物卡片（含 hover tooltip + 狀態標籤 + AQI 展開表） */
-function PollutantCard({ meta, value, district }: {
-  meta: typeof POLLUTANT_META[number];
-  value: number;
-  district: string;
-}) {
-  const { status, color, levelIdx } = getPollutantStatus(meta.key, value);
-  const [hovered, setHovered] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const levels = getPollutantLevels(meta.key);
-  const lv = levels[levelIdx];
-
-  return (
-    <div
-      style={{
-        flex: '1 1 140px', minWidth: 140,
-        padding: '14px 16px', borderRadius: 14,
-        backgroundColor: 'rgba(255,255,255,0.70)',
-        border: `1px solid ${C.glassBorder}`,
-        display: 'flex', flexDirection: 'column', gap: 4,
-      }}
-    >
-      {/* 污染物名稱 */}
-      <div style={{ color: C.hint, lineHeight: 1 }}>{meta.nameJsx}</div>
-
-      {/* 半圓弧 */}
-      <PollutantArc
-        key={`${district}-${meta.key}`}
-        value={value} max={meta.arcMax}
-        markerVal={meta.markerVal} markerLabel={meta.markerLabel}
-        color={color} unit={meta.unit}
-        animKey={`${district}-${meta.key}-${value}`}
-      />
-      {/* 良好上限說明 */}
-      <span style={{ fontSize: 9, color: C.hint, textAlign: 'center', marginTop: -4 }}>
-        良好上限為 （{meta.markerLabel} {meta.unit}）
-      </span>
-
-      {/* 狀態標籤（hover 顯示濃度範圍） */}
-      <div style={{ position: 'relative', alignSelf: 'flex-start' }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-      >
-        <div style={{
-          padding: '3px 10px', borderRadius: 99,
-          fontSize: 10, fontWeight: 700,
-          backgroundColor: `${color}22`,
-          border: `1px solid ${color}66`,
-          color, cursor: 'default',
-          transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-          transform: hovered ? 'scale(1.08)' : 'scale(1)',
-          boxShadow: hovered ? `0 2px 8px ${color}44` : 'none',
-        }}>
-          {status}
-        </div>
-        {hovered && (
-          <Tooltip borderColor={`${color}88`}>
-            <span style={{ color, fontWeight: 800 }}>{status}</span>
-            <span style={{ color: C.muted }}>　{lv.min}–{lv.max} {meta.unit}</span>
-          </Tooltip>
-        )}
-      </div>
-
-      {/* 即時統計說明 */}
-      <span style={{ fontSize: 9, color: C.hint, lineHeight: 1.5, marginTop: 4 }}>
-        {meta.desc}
-      </span>
-
-      {/* AQI 濃度對照區塊 */}
-      <div style={{
-        marginTop: 8,
-        borderTop: `1px solid ${C.glassBorder}`,
-        paddingTop: 8,
-      }}>
-        {/* 標題列 + 展開按鈕 */}
-        <button
-          onClick={() => setExpanded((v) => !v)}
-          style={{
-            width: '100%', display: 'flex', alignItems: 'center',
-            justifyContent: 'space-between', background: 'none',
-            border: 'none', padding: 0, cursor: 'pointer', marginBottom: 4,
-          }}
-        >
-          <span style={{ fontSize: 10, fontWeight: 700, color: C.muted }}>AQI 濃度對照</span>
-          <span style={{
-            display: 'flex', alignItems: 'center', gap: 5,
-            padding: '3px 8px', borderRadius: 8,
-            background: expanded ? C.primaryAlpha : 'rgba(72,149,236,0.06)',
-            border: `1px solid ${expanded ? C.primaryBorder : 'rgba(72,149,236,0.15)'}`,
-            transition: 'background 0.2s ease, border-color 0.2s ease',
-          }}>
-            <span style={{ fontSize: 10, fontWeight: 700, color: C.primary, lineHeight: 1 }}>
-              {expanded ? '收合' : '展開'}
-            </span>
-            {/* 固定寬高 + transformOrigin center 確保軸心在三角形正中 */}
-            <span style={{
-              width: 14, height: 14,
-              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 13, color: C.primary, fontWeight: 700, lineHeight: 1,
-              transition: 'transform 0.25s ease',
-              transformOrigin: 'center center',
-              transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
-            }}>
-              ▾
-            </span>
-          </span>
-        </button>
-
-        {/* 收合預覽列（永遠顯示，不參與動畫） */}
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: 6,
-          padding: '4px 7px', borderRadius: 7,
-          background: `${levels[levelIdx].color}18`,
-          border: `1px solid ${levels[levelIdx].color}55`,
-          marginBottom: expanded ? 2 : 0,
-        }}>
-          <div style={{ width: 8, height: 8, borderRadius: 2, flexShrink: 0, background: levels[levelIdx].color }} />
-          <span style={{ fontSize: 9.5, fontWeight: 800, color: levels[levelIdx].color, flex: 1, whiteSpace: 'nowrap' }}>
-            {levels[levelIdx].label}
-          </span>
-          <span style={{ fontSize: 9, color: levels[levelIdx].color, fontWeight: 700, whiteSpace: 'nowrap' }}>
-            {levels[levelIdx].min}–{levels[levelIdx].max} {meta.unit}
-          </span>
-        </div>
-
-        {/* 展開 / 收合動畫區（其餘等級，用 grid trick 做雙向動畫） */}
-        <div style={{
-          display: 'grid',
-          gridTemplateRows: expanded ? '1fr' : '0fr',
-          transition: 'grid-template-rows 0.28s cubic-bezier(0.4,0,0.2,1)',
-        }}>
-          <div style={{ overflow: 'hidden' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 2 }}>
-              {levels.map((l, i) => {
-                if (i === levelIdx) return null; // 已在預覽列顯示
-                return (
-                  <div key={i} style={{
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    padding: '4px 7px', borderRadius: 7,
-                    background: 'transparent',
-                    border: '1px solid transparent',
-                  }}>
-                    <div style={{ width: 8, height: 8, borderRadius: 2, flexShrink: 0, background: l.color }} />
-                    <span style={{ fontSize: 9.5, fontWeight: 600, color: C.muted, flex: 1, whiteSpace: 'nowrap' }}>
-                      {l.label}
-                    </span>
-                    <span style={{ fontSize: 9, color: C.hint, fontWeight: 400, whiteSpace: 'nowrap' }}>
-                      {l.min}–{l.max} {meta.unit}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
@@ -604,7 +352,7 @@ export default function HealthPage() {
           width: 3, height: 16, flexShrink: 0, borderRadius: 2,
           backgroundColor: C.primary, boxShadow: `0 0 8px ${C.primaryBorder}`,
         }} />
-        <span style={{ fontSize: 14, fontWeight: 800, color: C.text }}>AQI 空氣指標</span>
+        <span style={{ fontSize: 14, fontWeight: 800, color: C.text }}>AQI 空氣品質指標</span>
       </div>
 
       {/* 地區名 + 等級標籤 */}
@@ -716,6 +464,54 @@ export default function HealthPage() {
           />
         </div>
       </div>
+
+      {/* 污染物等級列 */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: C.hint, letterSpacing: 0.5 }}>污染物等級</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {POLLUTANT_KEYS.map((key) => {
+            const { status, color } = getPollutantStatus(key, pollutantValues[key]);
+            return (
+              <div key={key} style={{
+                display: 'flex', alignItems: 'center', gap: 5,
+                padding: '5px 10px', borderRadius: 99,
+                backgroundColor: `${color}18`,
+                border: `1px solid ${color}55`,
+              }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: C.muted, lineHeight: 1 }}>
+                  {POLLUTANT_NAME_JSX[key]}
+                </span>
+                <span style={{ fontSize: 11, fontWeight: 700, color, lineHeight: 1 }}>
+                  {status}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div style={{ height: 1, backgroundColor: 'rgba(30,58,95,0.08)' }} />
+
+      {/* 資料來源 */}
+      <div>
+        <p style={{ fontSize: 12, fontWeight: 700, color: C.hint, letterSpacing: 0.4, margin: '0 0 8px' }}>官方出處</p>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <a
+            href="https://airtw.moenv.gov.tw/CHT/Information/Standard/AirQualityIndicatorNew.aspx"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ fontSize: 12, color: C.primary, textDecoration: 'none', fontWeight: 600 }}
+          >
+            環境部空氣品質監測網-空氣品質指標
+          </a>
+          <span style={{ fontSize: 11, color: C.hint }}>資料核對日 2026-11-21</span>
+        </div>
+      </div>
+      {/* 免責聲明 */}
+      <div style={{ maxWidth: isMobile ? '100%' : 760 }}>
+        <Disclaimer variant="short" />
+      </div>
+      
     </div>
   );
 
@@ -772,39 +568,7 @@ export default function HealthPage() {
             {renderRight()}
           </div>
 
-          {/* 污染物模塊 */}
-          <div style={{
-            backgroundColor: C.glass,
-            border: `1px solid ${C.glassBorder}`,
-            borderRadius: 20,
-            boxShadow: C.glassShadow,
-            padding: '20px 20px',
-            display: 'flex', flexDirection: 'column', gap: 14,
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minHeight: 16 }}>
-              <div style={{
-                width: 3, height: 14, flexShrink: 0, borderRadius: 2,
-                backgroundColor: C.primary, boxShadow: `0 0 8px ${C.primaryBorder}`,
-              }} />
-              <span style={{ fontSize: 12, fontWeight: 800, color: C.text }}>污染物即時濃度</span>
-            </div>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-              {POLLUTANT_META.map((meta) => (
-                <PollutantCard
-                  key={meta.key}
-                  meta={meta}
-                  value={pollutantValues[meta.key]}
-                  district={district}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* 免責聲明 */}
-          <div style={{ maxWidth: isMobile ? '100%' : 760 }}>
-            <Disclaimer variant="full" />
-          </div>
+          
         </div>
       </div>
     </AuthGuard>
