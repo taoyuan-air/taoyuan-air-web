@@ -43,6 +43,16 @@ def _num(val: Any) -> float:
 
 
 def parse_moe_records(records: List[dict]) -> List[dict]:
+    # 同一測站可能回傳多筆（不同時段），以 sitename 為 key 保留 publishtime 最新的一筆
+    latest: dict[str, dict] = {}
+    for r in records:
+        name = r.get("sitename") or ""
+        if not name:
+            continue
+        existing = latest.get(name)
+        if existing is None or (r.get("publishtime") or "") > (existing.get("publishtime") or ""):
+            latest[name] = r
+
     return [
         {
             "sitename": r.get("sitename") or "",
@@ -56,7 +66,7 @@ def parse_moe_records(records: List[dict]) -> List[dict]:
             "no2": _num(r.get("no2")),
             "datacreationdate": r.get("publishtime"),
         }
-        for r in records
+        for r in latest.values()
     ]
 
 
@@ -114,8 +124,8 @@ async def get_moe():
     data = await fetch_moe_stations(key)
     response = {"data": data, "isFallback": not key or len(data) == 0}
 
-    # 拿到真實資料才快取，失敗時下次請求會重試
-    if not response["isFallback"]:
+    # 六站全部拿齊才存快取；部分失敗時下次請求會重試
+    if key and len(data) == len(MOE_TARGET_STATIONS):
         _cache = (response, now)
 
     return JSONResponse(response, headers={"X-Cache": "MISS"})
