@@ -153,15 +153,13 @@ interface NaqoCard {
 }
 interface NaqoApiResponse { data: NaqoCard[]; count: number; error?: string; latestAt?: string | null; }
 
-interface ExplorerHistoryRecord {
-  id: string; source: string; station: string; district: string; region: string;
-  parameter: string; value: number; unit: string; time: string; observedAt: string;
-  passed: boolean; trend: string; version: string; aqi: number;
+interface TydepCard {
+  id: string; station: string; region: string; source: string;
+  time: string;
+  pm25: number | null; pm10: number | null; o3: number | null;
+  no2: number | null; so2: number | null; co: number | null;
 }
-interface ExplorerHistoryResponse {
-  data: ExplorerHistoryRecord[]; count: number; error?: string;
-  latestAt?: Record<string, string>;
-}
+interface TydepLatestResponse { data: TydepCard[]; count: number; latestAt?: string | null; }
 
 /* ─── CWA station-id → detail URL ───────────────────────────── */
 const CWA_STATION_ID_MAP: Record<string, string> = {
@@ -242,37 +240,24 @@ function buildAirRowsFromNaqo(cards: NaqoCard[]): AirRow[] {
   return Array.from(map.values());
 }
 
-function buildAirRowsFromHistory(records: ExplorerHistoryRecord[]): AirRow[] {
-  const airSources = ['環境部', '桃園市環保局', '中大空品站'];
-  const airRecords = records.filter(r => airSources.includes(r.source));
-  const map = new Map<string, AirRow>();
-  for (const r of airRecords) {
-    const key = `${r.source}:${r.station}:${r.time}`;
-    if (!map.has(key)) {
-      map.set(key, {
-        id: r.id,
-        stationName: r.station,
-        source: r.source,
-        region: r.region,
-        time: r.time,
-        aqi: null, pm25: null, pm10: null,
-        o3: null, no2: null, so2: null, co: null, co2: null,
-      });
-    }
-    const row = map.get(key)!;
-    const p = r.parameter;
-    const v = r.value;
-    if (p === 'PM2.5') row.pm25 = v;
-    else if (p === 'PM10') row.pm10 = v;
-    else if (p === 'O3')   row.o3  = v;
-    else if (p === 'NO2')  row.no2 = v;
-    else if (p === 'SO2')  row.so2 = v;
-    else if (p === 'CO')   row.co  = v;
-    else if (p === 'CO2')  row.co2 = v;
-  }
-  return Array.from(map.values());
-}
 
+function buildAirRowsFromTydep(cards: TydepCard[]): AirRow[] {
+  return cards.map(card => ({
+    id: card.id,
+    stationName: card.station,
+    source: '桃園市環保局',
+    region: card.region,
+    time: card.time,
+    aqi: null,
+    pm25: card.pm25,
+    pm10: card.pm10,
+    o3: card.o3,
+    no2: card.no2,
+    so2: card.so2,
+    co: card.co,
+    co2: null,
+  }));
+}
 function buildWeatherRowsFromCwa(
   cwaMap: Map<string, { bundle: CwaWeatherBundle & { isFallback?: boolean }; region: string }>
 ): WeatherRow[] {
@@ -301,22 +286,6 @@ function buildWeatherRowsFromCwa(
   return rows;
 }
 
-function buildWeatherRowsFromHistory(records: ExplorerHistoryRecord[]): WeatherRow[] {
-  return records
-    .filter(r => r.source === '氣象署')
-    .map(r => ({
-      id: r.id,
-      stationName: r.station,
-      source: '氣象署',
-      region: r.region,
-      time: r.time,
-      temperature: r.parameter === '氣溫' ? r.value : null,
-      weather: '',
-      windSpeed: null,
-      past1hrRain: null,
-      humidity: null,
-    }));
-}
 
 /* ─── Sorting ────────────────────────────────────────────────── */
 type SortDir = 'asc' | 'desc' | null;
@@ -452,7 +421,6 @@ const DEFAULT_SOURCE = '全部來源';
 const DEFAULT_REGION = '所有區域';
 const SOURCES  = [DEFAULT_SOURCE, '環境部', '桃園市環保局', '氣象署', '中大空品站'];
 const REGIONS  = [DEFAULT_REGION, '桃園區', '中壢區', '平鎮區', '龍潭區', '大園區', '觀音區', '蘆竹區', '龜山區', '新屋區', '楊梅區', '復興區', '八德區'];
-const TIME_TABS = ['近24小時', '近3天', '近7天'] as const;
 
 const SOURCE_REGION_OPTIONS: Record<string, string[]> = {
   [DEFAULT_SOURCE]: REGIONS,
@@ -702,7 +670,6 @@ function Banner({ text, kind = 'info' }: { text: string; kind?: 'info' | 'warn' 
 /* ─── Page ───────────────────────────────────────────────────── */
 export default function ExplorerPage() {
   const [searchText, setSearchText]       = useState('');
-  const [activeTime, setActiveTime]       = useState<typeof TIME_TABS[number]>('近24小時');
   const [selectedRegion, setSelectedRegion] = useState(DEFAULT_REGION);
   const [selectedSource, setSelectedSource] = useState(DEFAULT_SOURCE);
   const [openId, setOpenId]               = useState<string | null>(null);
@@ -712,20 +679,20 @@ export default function ExplorerPage() {
   const [moeStations, setMoeStations]     = useState<MoeStationData[]>([]);
   const [cwaMap, setCwaMap]               = useState<Map<string, { bundle: CwaWeatherBundle & { isFallback?: boolean }; region: string }>>(new Map());
   const [naqoCards, setNaqoCards]         = useState<NaqoCard[]>([]);
-  const [historyData, setHistoryData]     = useState<ExplorerHistoryRecord[]>([]);
+  const [tydepCards, setTydepCards]        = useState<TydepCard[]>([]);
 
   // loading
   const [moeLoading, setMoeLoading]       = useState(true);
   const [cwaLoading, setCwaLoading]       = useState(true);
   const [naqoLoading, setNaqoLoading]     = useState(true);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [tydepLoading, setTydepLoading]    = useState(true);
 
   // errors / notices
   const [moeError, setMoeError]           = useState('');
   const [cwaError, setCwaError]           = useState('');
   const [naqoError, setNaqoError]         = useState('');
-  const [historyError, setHistoryError]   = useState('');
-  const [historyLatestAt, setHistoryLatestAt] = useState<Record<string, string>>({});
+  const [tydepError, setTydepError]       = useState('');
+  const [tydepLatestAt, setTydepLatestAt] = useState<string | null>(null);
 
   const regionOptions = SOURCE_REGION_OPTIONS[selectedSource] ?? REGIONS;
 
@@ -785,19 +752,19 @@ export default function ExplorerPage() {
     return () => ctrl.abort();
   }, [selectedRegion]);
 
-  /* History */
+  /* TYDEP latest (48hr fallback) */
   useEffect(() => {
-    if (activeTime === '近24小時') return;
-    const days = activeTime === '近7天' ? 7 : 3;
     const ctrl = new AbortController();
-    setHistoryLoading(true);
-    fetch(`${API_BASE}/explorer/history?days=${days}`, { signal: ctrl.signal })
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<ExplorerHistoryResponse>; })
-      .then(r => { setHistoryData(r.data); setHistoryLatestAt(r.latestAt ?? {}); if (r.error) setHistoryError('歷史資料庫查詢失敗。'); })
-      .catch(e => { if (e.name !== 'AbortError') setHistoryError('歷史資料庫尚未連線。'); })
-      .finally(() => { if (!ctrl.signal.aborted) setHistoryLoading(false); });
+    fetch(`${API_BASE}/explorer/tydep/latest?hours=48`, { signal: ctrl.signal })
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<TydepLatestResponse>; })
+      .then(r => {
+        setTydepCards(r.data);
+        setTydepLatestAt(r.latestAt ?? null);
+      })
+      .catch(e => { if (e.name !== 'AbortError') setTydepError('環保局資料庫無法連線。'); })
+      .finally(() => { if (!ctrl.signal.aborted) setTydepLoading(false); });
     return () => ctrl.abort();
-  }, [activeTime]);
+  }, []);
 
   const closeDropdown = useCallback(() => setOpenId(null), []);
 
@@ -809,21 +776,12 @@ export default function ExplorerPage() {
 
   /* ── Build rows ── */
   const { airRows, weatherRows } = useMemo(() => {
-    const isRealtime = activeTime === '近24小時';
-
-    let air: AirRow[] = [];
-    let weather: WeatherRow[] = [];
-
-    if (isRealtime) {
-      air = [
-        ...buildAirRowsFromMoe(moeStations),
-        ...buildAirRowsFromNaqo(naqoCards),
-      ];
-      weather = buildWeatherRowsFromCwa(cwaMap);
-    } else {
-      air     = buildAirRowsFromHistory(historyData);
-      weather = buildWeatherRowsFromHistory(historyData);
-    }
+    let air: AirRow[] = [
+      ...buildAirRowsFromMoe(moeStations),
+      ...buildAirRowsFromNaqo(naqoCards),
+      ...buildAirRowsFromTydep(tydepCards),
+    ];
+    let weather: WeatherRow[] = buildWeatherRowsFromCwa(cwaMap);
 
     // filter by source
     const showAir = selectedSource === DEFAULT_SOURCE
@@ -852,7 +810,7 @@ export default function ExplorerPage() {
     }
 
     return { airRows: air, weatherRows: weather };
-  }, [activeTime, historyData, moeStations, naqoCards, cwaMap, selectedSource, selectedRegion, searchText]);
+  }, [moeStations, naqoCards, tydepCards, cwaMap, selectedSource, selectedRegion, searchText]);
 
   /* ── Stats ── */
   const totalStations = airRows.length + weatherRows.length;
@@ -866,12 +824,9 @@ export default function ExplorerPage() {
     moeLoading ? '環境部' : '',
     cwaLoading ? '氣象署' : '',
     naqoLoading ? '中大空品站' : '',
-    historyLoading ? '歷史資料庫' : '',
+    tydepLoading ? '環保局' : '',
   ].filter(Boolean);
 
-  const dbLatestBanner = activeTime !== '近24小時' && Object.keys(historyLatestAt).length > 0
-    ? '資料截至：' + Object.entries(historyLatestAt).map(([s, d]) => `${s} ${d}`).join('、')
-    : '';
 
   const isSplitView = selectedSource === DEFAULT_SOURCE;
 
@@ -941,24 +896,6 @@ export default function ExplorerPage() {
 
           {/* ── Controls ── */}
           <div style={{ display: 'flex', gap: 10, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }} onClick={e => e.stopPropagation()}>
-            {TIME_TABS.map(tab => {
-              const active = activeTime === tab;
-              return (
-                <button key={tab} onClick={() => setActiveTime(tab)} style={{
-                  display: 'flex', alignItems: 'center', gap: 7,
-                  padding: '9px 20px', borderRadius: 999, cursor: 'pointer',
-                  backgroundColor: active ? C.primaryAlpha : C.glass,
-                  border: `1px solid ${active ? C.primaryBorder : C.glassBorder}`,
-                  boxShadow: C.glassShadow,
-                  fontWeight: 700, fontSize: 13, color: active ? C.primary : C.hint,
-                  transition: 'all 0.18s',
-                }}>
-                  <div style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: active ? C.primary : 'rgba(30,58,95,0.35)', transition: 'background-color 0.18s' }} />
-                  {tab}
-                </button>
-              );
-            })}
-            {!isMobile && <div style={{ width: 1, height: 24, backgroundColor: 'rgba(30,58,95,0.20)' }} />}
             <Dropdown id="source" value={selectedSource} options={SOURCES} onSelect={handleSourceSelect} openId={openId} setOpenId={setOpenId} />
             <Dropdown id="region" value={selectedRegion} options={regionOptions} onSelect={setSelectedRegion} openId={openId} setOpenId={setOpenId} />
             <span style={{ marginLeft: 'auto', fontSize: 13, color: C.muted, fontWeight: 600 }}>
@@ -971,13 +908,10 @@ export default function ExplorerPage() {
           {moeError   && <Banner text={moeError}    kind="warn" />}
           {cwaError   && <Banner text={cwaError}    kind="warn" />}
           {naqoError  && <Banner text={naqoError}   kind="warn" />}
-          {historyError && <Banner text={historyError} kind="warn" />}
-          {dbLatestBanner && (
-            <div style={{ marginBottom: 12, padding: '8px 14px', borderRadius: 10, backgroundColor: 'rgba(180,160,200,0.08)', border: '1px solid rgba(180,160,200,0.20)', color: C.muted, fontSize: 12 }}>
-              {dbLatestBanner}
-            </div>
+          {tydepError && <Banner text={tydepError}  kind="warn" />}
+          {tydepLatestAt && tydepCards.length > 0 && (
+            <Banner text={`環保局資料截至 ${tydepLatestAt}（尚無即時傳輸，顯示歷史最新值）`} kind="info" />
           )}
-
           {/* ── Tables ── */}
           {isSplitView ? (
             /* 全部來源：上下分兩張表 */
