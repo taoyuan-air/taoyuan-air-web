@@ -60,7 +60,7 @@ interface PollutantLevel { label: string; color: string; min: number; max: numbe
 function getPollutantLevels(key: PollutantKey): PollutantLevel[] {
   // 對照環境部濃度對照表，6 段對應 AQI_LEVELS id 1~6
   const table: Record<PollutantKey, Array<[number, number]>> = {
-    'PM2.5': [[0,12.4],[12.5,30.4],[30.5,54.4],[54.5,150.4],[150.5,250.4],[250.5,500]],
+    'PM2.5': [[0,12.4],[12.5,30.4],[30.5,50.4],[50.5,125.4],[125.5,225.4],[225.5,500]],
     'PM10':  [[0,30],[31,75],[76,190],[191,354],[355,424],[425,604]],
     'O₃':   [[0,54],[55,70],[71,85],[86,105],[106,200],[201,604]],   // ppb (8h)
     'NO₂':  [[0,21],[22,100],[101,360],[361,649],[650,1249],[1250,2049]],
