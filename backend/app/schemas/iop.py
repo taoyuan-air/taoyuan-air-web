@@ -16,6 +16,7 @@ class IOPSummary(BaseModel):
     lcs_sites: int = 0     # 微型感測器測站數
     hg_samples: int = 0    # 大氣汞採樣天數
     wind_lidar_days: int = 0  # 此 IOP 期間內有風光達資料的天數
+    spatial_days: int = 0     # PM2.5 空間推估圖的天數（data/raw/IOP/spatial-pictures）
 
 
 class IOPVariable(BaseModel):

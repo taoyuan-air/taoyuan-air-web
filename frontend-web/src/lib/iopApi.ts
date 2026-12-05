@@ -15,6 +15,7 @@ export interface IOPSummary {
   lcs_sites?: number;
   hg_samples?: number;
   wind_lidar_days?: number;  // 此 IOP 期間內有風光達資料的天數
+  spatial_days?: number;     // PM2.5 空間推估圖的天數
 }
 
 export interface VOCsVariable {

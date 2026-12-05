@@ -81,6 +81,24 @@ async def _warm_stations_cache(db: AsyncSession) -> None:
 
 SAMPLING_TYPE_LABELS = {"trigger": "觸發採樣", "uav": "無人機採樣"}
 
+_DATE_IN_NAME_RE = re.compile(r'(\d{4}-\d{2}-\d{2})')
+
+
+def _calc_spatial_days(iop_id: str) -> int:
+    """PM2.5 空間推估圖有幾天（依 hourly 圖檔名中的日期去重；沒有 hourly 就看日均圖）。"""
+    iop_dir_name = _IOP_DIR.get(iop_id)
+    if not iop_dir_name:
+        return 0
+    base = SPATIAL_ROOT / iop_dir_name
+    for img_type in ("hourly", "daily_xgboost", "daily_rf"):
+        folder = base / img_type
+        if folder.is_dir():
+            dates = {m.group(1) for f in folder.iterdir()
+                     if f.suffix.lower() == ".jpg" and (m := _DATE_IN_NAME_RE.search(f.name))}
+            if dates:
+                return len(dates)
+    return 0
+
 # 允許的圖片類型（對應 spatial-pictures 子目錄）
 _ALLOWED_IMAGE_TYPES = {"hourly", "daily_rf", "daily_xgboost", "hourly_wind"}
 # 安全性：只允許合法檔名格式
@@ -225,6 +243,7 @@ async def list_iops(db: AsyncSession = Depends(get_db)):
         row["wind_lidar_days"] = _calc_wind_lidar_days(
             str(row["start_date"]), str(row["end_date"])
         )
+        row["spatial_days"] = _calc_spatial_days(row["iop_id"])
     iop_list = [IOPSummary(**r) for r in rows]
     _iop_list_cache = (now, iop_list)
     return iop_list
