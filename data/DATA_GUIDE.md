@@ -31,7 +31,6 @@
 ```text
 data/raw/
 ├── moe-stations/          # 1. 環境部 6 站（桃園/大園/觀音/平鎮/龍潭/中壢）
-├── pollution-events/      # 1. 歷史高污染事件列表（O3_events.csv、PM25_events.csv）
 │                     
 │   ├── AQX_P_205_Resource/
 │   ├── AQX_P_206_Resource/
@@ -40,6 +39,7 @@ data/raw/
 │   ├── AQX_P_209_Resource/
 │   └── AQX_P_255_Resource/
 │
+├── pollution-events/      # 1. 歷史高污染事件列表（O3_events.csv、PM25_events.csv）
 ├── cwa-stations/          # 2. 氣象署（Package_24780/24781/24937）
 │   ├── Package_24780/
 │   ├── Package_24781/
@@ -157,7 +157,8 @@ UAS_POM-1782_L2_o3_20260330_1647_Guanyin_V1.txt        # POM 臭氧儀，只有 
 | IOP VOCs | `scripts/import_iop_vocs.py` | 每期分開指定：`--raw-dir /data/sftp_root/uploads/TYDEP/2026IOP1/VOCs`（IOP2 同理）；指定整個 `TYDEP` 會讀到其他儀器的 xlsx 而報錯；IOP 以檔名為準 |
 | IOP 氣膠化學 | `scripts/import_iop_aerosol.py` | 每期分開指定：`--raw-dir "/data/sftp_root/uploads/TYDEP/2026IOP1/Aerosol Chemistry"` |
 | IOP miniMPL | `scripts/import_iop_mpl.py` | 需先安裝 `netCDF4`；`--iop IOP1\|IOP2`、`--dry-run` |
- 
+| 歷史高污染事件 | `scripts/import_pollution_events.py` | 讀 `raw/pollution-events/O3_events.csv`、`PM25_events.csv`；`--dry-run` |
+
 ## 匯入前置作業
  
 1. 確認 Docker 容器已啟動：`docker-compose up -d postgres`
