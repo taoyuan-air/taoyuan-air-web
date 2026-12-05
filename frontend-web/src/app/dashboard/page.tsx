@@ -17,6 +17,7 @@ import {
   findNearestDistrict,
 } from '@shared/constants/districts';
 import TaoyuanSVGMap from '@/components/map/TaoyuanSVGMap';
+import type { WeatherOverlay } from '@/components/map/TaoyuanSVGMap';
 import { API_BASE } from '@/lib/apiBase';
 
 const fetchMoeStations = (): Promise<MoeStationData[]> =>
@@ -402,37 +403,6 @@ function WeatherCard({
         ))}
       </div>
 
-      <div className="dash-divider" />
-
-      <p className="weather-forecast-title">未來 3 天預報</p>
-      <div className="weather-forecast-row">
-        {forecast.map((day, i) => {
-          const DayIcon = WEATHER_ICON_MAP[getWeatherIconKey(day.weather)];
-          return (
-            <div
-              key={day.label}
-              className={`weather-forecast-col${i < forecast.length - 1 ? ' weather-forecast-col-border' : ''}`}
-            >
-              <span className="weather-forecast-label">{day.label}</span>
-              <span className="weather-forecast-date">{day.dateLabel}</span>
-              <DayIcon size={20} color="#4895EC" style={{ margin: '8px 0' }} />
-              <div className="weather-forecast-temp-row">
-                <span className="weather-forecast-hi">{day.maxTemp}°</span>
-                <span className="weather-forecast-lo"> / {day.minTemp}°</span>
-              </div>
-              <div className="weather-forecast-pop-row">
-                <CloudRain size={10} color={Number(day.precipProb) >= 50 ? '#5b9bd5' : '#bbb'} />
-                <span
-                  className="weather-forecast-pop-text"
-                  style={Number(day.precipProb) >= 50 ? { color: '#5b9bd5' } : undefined}
-                >
-                  {day.precipProb}%
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 }
@@ -453,25 +423,75 @@ function DashboardStyles() {
       }
 
       .dashboard-map-pane {
-      align-self: start;
+        align-self: start;
         position: relative;
         min-width: 0;
-        padding: 58px 18px 42px 0;
+        padding: 58px 18px 24px 0;
         display: flex;
         flex-direction: column;
-        align-items: center;
+        align-items: stretch;
       }
 
       .dashboard-map-wrap {
-        width: min(100%, 560px);
-        height: min(68vh, 610px);
-        overflow: hidden;
+        width: 100%;
+        max-width: 540px;
+        aspect-ratio: 1182 / 1330;
+        overflow: visible;
       }
 
+      .map-bottom-row {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-top: 40px;
+        width: 100%;
+        max-width: 540px;
+      }
+
+      .map-weather-mini {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        background: rgba(255,255,255,0.90);
+        border: 1px solid rgba(72,149,236,0.18);
+        border-radius: 999px;
+        box-shadow: 0 2px 10px rgba(72,149,236,0.08);
+        flex-shrink: 0;
+      }
+
+      .map-weather-mini-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: rgba(72,149,236,0.10);
+        flex-shrink: 0;
+      }
+
+      .map-weather-mini-temp {
+        font-size: 22px;
+        font-weight: 700;
+        color: #0F1D3A;
+        line-height: 1;
+        letter-spacing: -0.5px;
+      }
+
+      .map-weather-mini-hilo {
+        display: flex;
+        align-items: baseline;
+        gap: 3px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .map-weather-mini-hi { color: #e05c2a; }
+      .map-weather-mini-sep { color: #ccc; }
+      .map-weather-mini-lo { color: #93C5FD; }
+
       .dashboard-map-action {
-        position: absolute;
-        left: 32px;
-        bottom: 16px;
         display: inline-flex;
         align-items: center;
         gap: 8px;
@@ -483,6 +503,7 @@ function DashboardStyles() {
         font-size: 15px;
         font-weight: 800;
         white-space: nowrap;
+        flex-shrink: 0;
       }
 
       .dashboard-panel {
@@ -527,13 +548,9 @@ function DashboardStyles() {
         flex: 0 0 auto;
       }
 
-      .weather-section {
-        margin-top: 40px;
-      }
       .weather-card {
-        background: rgba(255, 255, 255, 0.97);
-        padding: 18px 20px;
-        padding-top: 0;
+        background: transparent;
+        padding: 0;
       }
       .weather-temp-row {
         display: flex;
@@ -609,40 +626,6 @@ function DashboardStyles() {
       .weather-stat-val { font-size: 12px; font-weight: 700; color: ${C.text}; }
       .weather-stat-label { font-size: 10px; color: ${C.hint}; }
       .weather-stat-sep { width: 1px; height: 28px; background: rgba(0,0,0,0.07); }
-      .weather-forecast-title {
-        font-size: 11px;
-        font-weight: 700;
-        color: ${C.hint};
-        letter-spacing: 0.6px;
-        margin: 16px 0 12px;
-      }
-      .weather-forecast-row {
-        display: flex;
-        justify-content: space-between;
-      }
-      .weather-forecast-col {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-      }
-      .weather-forecast-col-border {
-        border-right: 1px solid rgba(0,0,0,0.07);
-      }
-      .weather-forecast-label { font-size: 12px; font-weight: 700; color: ${C.text}; }
-      .weather-forecast-date { font-size: 10px; color: ${C.hint}; margin-top: 2px; }
-      .weather-forecast-temp-row { font-size: 13px; }
-      .weather-forecast-hi { font-weight: 700; color: #e05c2a; }
-      .weather-forecast-lo { font-weight: 600; color: #93C5FD; }
-      .weather-forecast-pop-row {
-        display: flex;
-        align-items: center;
-        gap: 3px;
-        margin-top: 4px;
-        font-size: 11px;
-        font-weight: 600;
-        color: #bbb;
-      }
 
       .dashboard-first-row,
       .dashboard-second-row,
@@ -1185,6 +1168,15 @@ function DashboardStyles() {
           height: auto;
           max-height: none;
           padding: 20px 0 16px;
+          align-items: center;
+        }
+
+        .dashboard-map-wrap {
+          max-width: 480px;
+        }
+
+        .map-bottom-row {
+          max-width: 480px;
         }
 
         .dashboard-panel {
@@ -1193,17 +1185,6 @@ function DashboardStyles() {
           max-height: none;
           margin-top: 0;
         }
-
-        .dashboard-map-wrap {
-          height: min(52vh, 520px);
-          width: min(100%, 520px);
-        }
-
-        .dashboard-map-action {
-          position: static;
-          margin-top: 14px;
-          align-self: flex-start;
-        }
       }
 
       @media (max-width: 820px) {
@@ -1211,23 +1192,36 @@ function DashboardStyles() {
           padding: 16px 20px 28px;
           display: flex;
           flex-direction: column;
+          align-items: stretch;   
           gap: 20px;
           overflow-x: hidden;
           overflow-x: clip;
+        }
+
+        .dashboard-map-pane {
+          align-items: center;
+          padding: 20px 0 16px;    
+          width: 100%;
+        }
+
+        .dashboard-map-wrap {
+          width: 100%;
+          max-width: 360px;
+          margin: 0 auto;          
+        }
+
+        .map-bottom-row {
+          width: 100%;
+          max-width: 360px;
+          margin: 14px auto 0;
+          justify-content: center;  
+          flex-wrap: wrap;          
         }
 
         .dashboard-panel {
           padding: 20px 18px;
           width: 100%;
           overflow: hidden;
-        }
-
-        .dashboard-map-wrap {
-          width: min(88vw, 390px);
-          height: auto;
-          aspect-ratio: 1182 / 1330;
-          max-height: min(48vh, 420px);
-          max-height: min(48svh, 420px);
         }
 
         /* 820px 以下：AQI 和污染物分兩行堆疊 */
@@ -1307,15 +1301,17 @@ function DashboardStyles() {
           padding: 12px clamp(14px, 4vw, 16px) calc(28px + env(safe-area-inset-bottom));
         }
 
+        .dashboard-map-wrap {
+          max-width: 100%;
+        }
+
+        .map-bottom-row {
+          max-width: 100%;
+        }
+
         .dashboard-panel {
           padding: 18px 14px;
           border-radius: 16px;
-        }
-
-        .dashboard-map-wrap {
-          width: min(82vw, 330px);
-          max-height: min(42vh, 330px);
-          max-height: min(42svh, 330px);
         }
 
         .dashboard-map-action {
@@ -1392,10 +1388,6 @@ function DashboardStyles() {
         .dashboard-map-pane {
           padding-top: 34px;
           padding-bottom: 24px;
-        }
-
-        .dashboard-map-wrap {
-          height: min(60vh, 540px);
         }
 
         .dashboard-panel {
@@ -1527,19 +1519,46 @@ export default function DashboardPage() {
   const activity = getActivityInfo(aqi ?? 0);
   const ActivityIcon = activity.icon;
 
+  const weatherOverlay: WeatherOverlay | null = currentWeather
+    ? {
+        temperature: currentWeather.temperature != null ? Number(currentWeather.temperature) : null,
+        dailyHigh: currentWeather.dailyHigh != null ? Number(currentWeather.dailyHigh) : null,
+        dailyLow: currentWeather.dailyLow != null ? Number(currentWeather.dailyLow) : null,
+        weatherIcon: (() => {
+          const Icon = WEATHER_ICON_MAP[getWeatherIconKey(currentWeather.weather)];
+          return <Icon size={24} color="#4895EC" />;
+        })(),
+      }
+    : null;
+
   return (
     <>
       <DashboardStyles />
       <main className="dashboard-page">
         <section className="dashboard-map-pane" aria-label="桃園行政區地圖">
           <div className="dashboard-map-wrap">
-            <TaoyuanSVGMap selectedDistrict={district} onSelectDistrict={setDistrict} />
+            <TaoyuanSVGMap selectedDistrict={district} onSelectDistrict={setDistrict} weather={weatherOverlay} />
           </div>
-          <button className="dashboard-map-action" type="button">
-            點選查看區域詳情
-            <MapPin size={15} />
-            {district}
-          </button>
+          <div className="map-bottom-row">
+            {weatherOverlay && (
+              <div className="map-weather-mini">
+                <div className="map-weather-mini-icon">{weatherOverlay.weatherIcon}</div>
+                <span className="map-weather-mini-temp">
+                  {weatherOverlay.temperature != null ? `${weatherOverlay.temperature}°` : '—'}
+                </span>
+                <div className="map-weather-mini-hilo">
+                  <span className="map-weather-mini-hi">{weatherOverlay.dailyHigh != null ? `${weatherOverlay.dailyHigh}°` : '—'}</span>
+                  <span className="map-weather-mini-sep">/</span>
+                  <span className="map-weather-mini-lo">{weatherOverlay.dailyLow != null ? `${weatherOverlay.dailyLow}°` : '—'}</span>
+                </div>
+              </div>
+            )}
+            <button className="dashboard-map-action" type="button">
+              點選查看區域詳情
+              <MapPin size={15} />
+              {district}
+            </button>
+          </div>
         </section>
 
         <section className="dashboard-panel" aria-label={`${district} 空氣品質儀表板`}>
@@ -1731,21 +1750,6 @@ export default function DashboardPage() {
             </section>
           </div>
 
-          <section className="weather-section" aria-label={`${district} 天氣預報`}>
-            <SecLabel title="天氣"/>
-            {weatherLoading ? (
-              <div style={{ padding: '24px 0', textAlign: 'center', color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>載入中…</div>
-            ) : weatherError || !currentWeather || !forecast ? (
-              <div style={{ padding: '24px 0', textAlign: 'center', color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>目前無資料</div>
-            ) : (
-              <WeatherCard
-                district={district}
-                current={currentWeather}
-                forecast={forecast}
-                past1hrRain={past1hrRain ?? '0.0'}
-              />
-            )}
-          </section>
         </section>
 
         
