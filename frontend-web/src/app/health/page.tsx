@@ -226,6 +226,7 @@ export default function HealthPage() {
 
   const [district,       setDistrict]       = useState('中壢區');
   const [allStations,    setAllStations]    = useState<MoeStationData[]>([]);
+  const [stationsLoaded, setStationsLoaded] = useState(false);
   const [isMobile,       setIsMobile]       = useState(false);
   const [previewLevelId, setPreviewLevelId] = useState<number | null>(null);
   const [aqiBoxHeight,   setAqiBoxHeight]   = useState<number | undefined>(undefined);
@@ -233,7 +234,7 @@ export default function HealthPage() {
   const maxHeightRef = useRef(0);
 
   useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth < 820);
+    const check = () => setIsMobile(window.innerWidth < 1000);
     check();
     window.addEventListener('resize', check);
     return () => window.removeEventListener('resize', check);
@@ -252,7 +253,10 @@ export default function HealthPage() {
   }, []);
 
   useEffect(() => {
-    fetchMoeStations().then(setAllStations).catch(console.error);
+    fetchMoeStations().then((data) => {
+      setAllStations(data);
+      setStationsLoaded(true);
+    }).catch(() => setStationsLoaded(true));
   }, []);
 
   /* ── AQI 計算 ───────────────────────────────────────── */
@@ -268,6 +272,7 @@ export default function HealthPage() {
 
   const live = remoteMetrics?.district === district ? remoteMetrics : null;
   const aqi  = live?.aqi ?? 0;
+  const hasData = stationsLoaded && live !== null;
 
   const level = useMemo(() => getAqiLevel(aqi), [aqi]);
   useEffect(() => { setPreviewLevelId(null); }, [district]);
@@ -311,7 +316,7 @@ export default function HealthPage() {
   };
 
   /* ── AQI 資訊框 ──────────────────────────────────────── */
-  const mapHeight   = isMobile ? 'min(55vw, 320px)' : (aqiBoxHeight ? `${aqiBoxHeight}px` : 'min(60vh, 540px)');
+  const mapHeight   = isMobile ? 'min(100vw, 420px)' : (aqiBoxHeight ? `${aqiBoxHeight}px` : 'min(60vh, 540px)');
   const aqiHeight   = isMobile ? undefined : (aqiBoxHeight ?? undefined);
 
   const renderRight = () => (
@@ -322,7 +327,7 @@ export default function HealthPage() {
       borderRadius: 20,
       boxShadow: C.glassShadow,
       padding: '24px 20px',
-      flex: 1, minWidth: 280,
+      flex: 1, minWidth: isMobile ? 0 : 280,
       alignSelf: isMobile ? 'auto' : 'stretch',
       height: aqiHeight,
       minHeight: isMobile ? 'auto' : undefined,
@@ -342,7 +347,7 @@ export default function HealthPage() {
           <MapPin size={18} color={C.primary} strokeWidth={2.5} />
           <span style={{ fontSize: 24, fontWeight: 800, color: C.primary }}>{district}</span>
         </div>
-        {level && (
+        {hasData && level && (
           <span style={{
             fontSize: 14, fontWeight: 700, padding: '5px 14px', borderRadius: 99,
             backgroundColor: level.hex, color: '#fff',
@@ -350,7 +355,35 @@ export default function HealthPage() {
             {level.label}
           </span>
         )}
+        {stationsLoaded && !hasData && (
+          <span style={{
+            fontSize: 13, fontWeight: 600, padding: '5px 14px', borderRadius: 99,
+            backgroundColor: 'rgba(120,140,160,0.12)',
+            border: '1px solid rgba(120,140,160,0.25)',
+            color: C.hint,
+          }}>
+            目前無資料
+          </span>
+        )}
       </div>
+
+      {/* 無資料提示 */}
+      {stationsLoaded && !hasData && (
+        <div style={{
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+          gap: 10, padding: '40px 20px', borderRadius: 16,
+          backgroundColor: 'rgba(120,140,160,0.06)',
+          border: '1px dashed rgba(120,140,160,0.25)',
+          color: C.hint, textAlign: 'center',
+        }}>
+          <span style={{ fontSize: 32 }}>—</span>
+          <span style={{ fontSize: 14, fontWeight: 700 }}>目前無資料</span>
+          <span style={{ fontSize: 12 }}>此區域暫無空氣品質監測資料，請稍後再試或選擇其他區域</span>
+        </div>
+      )}
+
+      {/* 有資料時才顯示以下內容 */}
+      {hasData && (<>
 
       {/* 第一排：圓環 ｜ 色票 + 健康影響 */}
       <div style={{
@@ -451,7 +484,7 @@ export default function HealthPage() {
         <span style={{ fontSize: 13, fontWeight: 700, color: C.hint, letterSpacing: 0.5 }}>污染物等級</span>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {POLLUTANT_KEYS.map((key) => {
-            const { status, color } = getPollutantStatus(key, pollutantValues[key]);
+            const { status, color } = getPollutantStatus(key, pollutantValues[key] ?? 0);
             return (
               <div key={key} style={{
                 display: 'flex', alignItems: 'center', gap: 5,
@@ -492,7 +525,8 @@ export default function HealthPage() {
       <div style={{ maxWidth: isMobile ? '100%' : 760 }}>
         <Disclaimer variant="short" />
       </div>
-      
+      </>)}
+
     </div>
   );
 
@@ -543,7 +577,7 @@ export default function HealthPage() {
             flexDirection: isMobile ? 'column' : 'row',
             flexWrap: isMobile ? 'nowrap' : 'wrap',
             gap: 24,
-            alignItems: 'flex-start',
+            alignItems: isMobile ? 'stretch' : 'flex-start',
           }}>
             {renderLeft()}
             {renderRight()}
