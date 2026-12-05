@@ -60,6 +60,14 @@ async def login(body: UserLogin, response: Response, db: AsyncSession = Depends(
     access_token = create_access_token(str(user.id))
     raw_refresh, refresh_hash, expires = create_refresh_token()
 
+    # 清除該用戶已過期的 refresh token，避免表無限累積
+    await db.execute(
+        delete(RefreshToken).where(
+            RefreshToken.user_id == user.id,
+            RefreshToken.expires_at < datetime.now(timezone.utc),
+        )
+    )
+
     db.add(RefreshToken(
         user_id=user.id,
         token_hash=refresh_hash,

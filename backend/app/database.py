@@ -2,7 +2,14 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, Asyn
 from sqlalchemy.orm import DeclarativeBase
 from .config import settings
 
-engine = create_async_engine(settings.DATABASE_URL, echo=False)
+engine = create_async_engine(
+    settings.DATABASE_URL,
+    echo=False,
+    pool_size=5,
+    max_overflow=5,
+    pool_timeout=30,
+    pool_pre_ping=True,  # 自動偵測並丟棄已斷線的連線
+)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
