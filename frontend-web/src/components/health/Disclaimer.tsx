@@ -23,7 +23,7 @@ export function Disclaimer({ variant }: { variant: 'short' | 'full' }) {
     return (
       <div
         style={{
-          display: 'flex',
+          display: 'inline-flex',
           alignItems: 'flex-start',
           gap: 8,
           padding: '8px 12px',
