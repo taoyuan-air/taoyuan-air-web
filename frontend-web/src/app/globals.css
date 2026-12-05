@@ -334,9 +334,8 @@ a {
 .mobile-nav-actions {
   display: flex;
   gap: 14px;
-  margin-top: 32px;
+  margin-top: 20px;
   padding-top: 30px;
-  border-top: 1px solid rgba(72, 149, 236, 0.14);
 }
 
 /* ── 中等螢幕：960px 以下收合成漢堡 ── */
@@ -349,9 +348,12 @@ a {
     min-width: unset;
   }
 
-  /* Bell / Settings 移入 panel，header 只留漢堡 */
+  /* Bell / Settings 移入 panel，header 只留漢堡；登入按鈕保留 */
   .top-nav-actions .top-nav-action-btn {
     display: none;
+  }
+  .top-nav-actions .top-nav-login-btn {
+    display: flex;
   }
 
   .top-nav-hamburger {

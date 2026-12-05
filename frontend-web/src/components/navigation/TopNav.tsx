@@ -100,6 +100,7 @@ export function TopNav() {
             ) : (
               <Link
                 href="/login"
+                className="top-nav-login-btn"
                 style={{
                   display: 'flex', alignItems: 'center', gap: 6,
                   padding: '7px 16px', borderRadius: 99,
@@ -160,6 +161,15 @@ export function TopNav() {
               <Link href="/settings" className="top-nav-action-btn" title="設定" onClick={() => setMobileOpen(false)}>
                 <Settings size={17} />
               </Link>
+              <button
+                onClick={() => { setMobileOpen(false); handleLogout(); }}
+                className="top-nav-action-btn"
+                title="登出"
+                aria-label="登出"
+                style={{ cursor: 'pointer' }}
+              >
+                <LogOut size={17} />
+              </button>
             </>
           ) : (
             <Link
