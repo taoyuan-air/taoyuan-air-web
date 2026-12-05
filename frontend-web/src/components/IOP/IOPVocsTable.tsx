@@ -534,8 +534,11 @@ function thStyle(sticky: boolean, left = 0): React.CSSProperties {
     background: '#FFFFFF',           // 完全不透明
     borderBottom: '2px solid rgba(72,149,236,0.12)',
     whiteSpace: 'nowrap',
+    // 標題列固定在頂部（表格容器 maxHeight + overflow: auto）；左側固定欄同時固定在左邊
+    position: 'sticky',
+    top: 0,
+    zIndex: 6,
     ...(sticky ? {
-      position: 'sticky',
       left,
       zIndex: 10,
       boxShadow: '2px 0 6px rgba(30,58,95,0.08)',

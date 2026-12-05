@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronLeft, Wind, FlaskConical, Microscope, Calendar, MapPin, BarChart3, Atom, Map, Radio, Droplets, Plane, ScanLine } from 'lucide-react';
+import { ChevronLeft, Wind, FlaskConical, Microscope, Calendar, Atom, Map, Radio, Droplets, Plane, ScanLine } from 'lucide-react';
 import { fetchIOPs, type IOPSummary } from '@/lib/iopApi';
 import { fetchStations, type StationInfo } from '@/lib/windLidarApi';import IOPWindLidar from './IOPWindLidar';
 import IOPVocsTable from './IOPVocsTable';
@@ -164,25 +164,20 @@ function IOPCard({
 
         {/* 第三行：統計資訊格子 */}
         <div className="iop-stat-grid">
-          {/* 風光達資料天數 */}
+          {/* 風光達資料天數（名稱與分頁標籤一致） */}
           <StatCell
             icon={<Wind size={13} strokeWidth={2} color={C.rose} />}
-            label="風光達資料"
+            label="Wind Lidar 風光達"
             value={windDays > 0 ? `${windDays} 天` : '—'}
             hovered={hovered}
           />
-          {/* 觸發採樣 */}
+          {/* VOCs 採樣（觸發＋無人機，名稱與分頁標籤一致） */}
           <StatCell
-            icon={<BarChart3 size={13} strokeWidth={2} color={C.rose} />}
-            label="觸發採樣"
-            value={iop.trigger_samples > 0 ? `${iop.trigger_samples} 筆` : '—'}
-            hovered={hovered}
-          />
-          {/* 無人機採樣 */}
-          <StatCell
-            icon={<MapPin size={13} strokeWidth={2} color={C.rose} />}
-            label="無人機採樣"
-            value={iop.uav_samples > 0 ? `${iop.uav_samples} 筆` : '—'}
+            icon={<FlaskConical size={13} strokeWidth={2} color={C.rose} />}
+            label="VOCs 採樣"
+            value={iop.trigger_samples + iop.uav_samples > 0
+              ? `${iop.trigger_samples + iop.uav_samples} 罐`
+              : '—'}
             hovered={hovered}
           />
           {/* 氣膠化學 */}
@@ -393,15 +388,19 @@ function ExpandPanel({ children }: { children: React.ReactNode }) {
 }
 
 // ── 主元件 ────────────────────────────────────────────────────────────────────
-export default function IOPView() {
+/**
+ * onDetailChange：進入／離開某個 IOP 的詳細頁時通知外層
+ * （事件紀錄頁用來在看 IOP 詳細資料時隱藏上半部的高污染事件）
+ */
+export default function IOPView({ onDetailChange }: { onDetailChange?: (open: boolean) => void } = {}) {
   return (
     <Suspense fallback={null}>
-      <IOPViewInner />
+      <IOPViewInner onDetailChange={onDetailChange} />
     </Suspense>
   );
 }
 
-function IOPViewInner() {
+function IOPViewInner({ onDetailChange }: { onDetailChange?: (open: boolean) => void }) {
   const searchParams = useSearchParams();
   const [iops, setIops]               = useState<IOPSummary[]>([]);
   const [stations, setStations]       = useState<StationInfo[]>([]);
@@ -417,6 +416,10 @@ function IOPViewInner() {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
+
+  useEffect(() => {
+    onDetailChange?.(selectedIop !== null);
+  }, [selectedIop, onDetailChange]);
 
   // 只打 fetchIOPs()，不等 fetchStations()，頁面立刻顯示
   useEffect(() => {
