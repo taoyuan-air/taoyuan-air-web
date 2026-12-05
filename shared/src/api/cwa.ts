@@ -74,17 +74,17 @@ export const getWeatherIconKey = (w: string): WeatherIconKey => {
   return 'cloud';
 };
 
-// ─── 假資料（API 失敗或未設定金鑰時的 fallback 之後可以改成目前無資料之類的或是錯誤） ───────────────────────────
-export const MOCK_CURRENT_WEATHER: CurrentWeatherData = {
-  temperature: '24',
-  weather: '晴時多雲',
-  humidity: '68',
-  windSpeed: '2.5',
-  dailyHigh: '28',
-  dailyLow: '19',
+// ─── 內部 fallback 常數（僅供本模組使用，不對外 export） ─────────────────────
+const FALLBACK_WEATHER: CurrentWeatherData = {
+  temperature: '',
+  weather: '',
+  humidity: '',
+  windSpeed: '',
+  dailyHigh: '',
+  dailyLow: '',
 };
 
-export const generateMockForecast = (): ForecastDay[] => {
+const generateMockForecast = (): ForecastDay[] => {
   const DAY_CHARS = ['日', '一', '二', '三', '四', '五', '六'];
   const now = new Date();
   return [1, 2, 3].map(i => {
@@ -114,7 +114,7 @@ async function _fetchCurrentWeather(
 ): Promise<{ data: CurrentWeatherData; isFallback: boolean }> {
   if (!key) {
     console.warn('[CWA] API key 未設定，使用假資料');
-    return { data: MOCK_CURRENT_WEATHER, isFallback: true };
+    return { data: FALLBACK_WEATHER, isFallback: true };
   }
 
   const url =
@@ -125,14 +125,14 @@ async function _fetchCurrentWeather(
     const res = await fetch(url);
     if (!res.ok) {
       console.warn(`[CWA] 現況 API 錯誤 HTTP ${res.status}`);
-      return { data: MOCK_CURRENT_WEATHER, isFallback: true };
+      return { data: FALLBACK_WEATHER, isFallback: true };
     }
     const json = await res.json();
     const stations: any[] = json?.records?.Station ?? [];
-    if (stations.length === 0) return { data: MOCK_CURRENT_WEATHER, isFallback: true };
+    if (stations.length === 0) return { data: FALLBACK_WEATHER, isFallback: true };
 
     const st = pickCwaStation(stations, district);
-    if (!st) return { data: MOCK_CURRENT_WEATHER, isFallback: true };
+    if (!st) return { data: FALLBACK_WEATHER, isFallback: true };
     const obs = st.WeatherElement ?? {};
 
     const parseNum = (val: any, fallback: string, round = false) => {
@@ -158,18 +158,18 @@ async function _fetchCurrentWeather(
         stationName,
         stationType,
         district,
-        temperature: parseNum(obs.AirTemperature, MOCK_CURRENT_WEATHER.temperature, true),
-        weather: (obs.Weather && obs.Weather !== '-99') ? obs.Weather : MOCK_CURRENT_WEATHER.weather,
-        humidity: parseNum(obs.RelativeHumidity, MOCK_CURRENT_WEATHER.humidity),
-        windSpeed: parseNum(obs.WindSpeed, MOCK_CURRENT_WEATHER.windSpeed),
-        dailyHigh: parseNum(obs.DailyExtreme?.DailyHigh?.TemperatureInfo?.AirTemperature, MOCK_CURRENT_WEATHER.dailyHigh, true),
-        dailyLow:  parseNum(obs.DailyExtreme?.DailyLow?.TemperatureInfo?.AirTemperature,  MOCK_CURRENT_WEATHER.dailyLow, true),
+        temperature: parseNum(obs.AirTemperature, FALLBACK_WEATHER.temperature, true),
+        weather: (obs.Weather && obs.Weather !== '-99') ? obs.Weather : FALLBACK_WEATHER.weather,
+        humidity: parseNum(obs.RelativeHumidity, FALLBACK_WEATHER.humidity),
+        windSpeed: parseNum(obs.WindSpeed, FALLBACK_WEATHER.windSpeed),
+        dailyHigh: parseNum(obs.DailyExtreme?.DailyHigh?.TemperatureInfo?.AirTemperature, FALLBACK_WEATHER.dailyHigh, true),
+        dailyLow:  parseNum(obs.DailyExtreme?.DailyLow?.TemperatureInfo?.AirTemperature,  FALLBACK_WEATHER.dailyLow, true),
       },
       isFallback: false,
     };
   } catch (err) {
     console.error('[CWA] 現況資料請求失敗：', err);
-    return { data: MOCK_CURRENT_WEATHER, isFallback: true };
+    return { data: FALLBACK_WEATHER, isFallback: true };
   }
 }
 

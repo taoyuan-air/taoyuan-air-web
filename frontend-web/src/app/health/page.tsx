@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import type { MoeStationData } from '@shared/api/moe';
 import {
-  DISTRICT_STATIC_AQ,
   EPA_STATION_TO_DISTRICT,
   findNearestDistrict,
 } from '@shared/constants/districts';
@@ -37,22 +36,7 @@ const C = {
   hint:          '#7A9AC0',
 };
 
-/* ── 區域擴充污染物靜態資料 ───────────────────────────── */
-const DISTRICT_EXTENDED: Record<string, { no2: number; so2: number; co: number; pm10: number }> = {
-  桃園區: { no2: 15, so2: 2.5, co: 0.45, pm10: 45 },
-  中壢區: { no2: 15, so2: 1.3, co: 0.41, pm10: 44 },
-  八德區: { no2: 12, so2: 2.1, co: 0.38, pm10: 38 },
-  龜山區: { no2: 18, so2: 3.2, co: 0.55, pm10: 52 },
-  蘆竹區: { no2: 11, so2: 2.0, co: 0.35, pm10: 32 },
-  大園區: { no2: 10, so2: 2.8, co: 0.30, pm10: 30 },
-  大溪區: { no2: 9,  so2: 1.8, co: 0.28, pm10: 28 },
-  平鎮區: { no2: 13, so2: 2.2, co: 0.40, pm10: 36 },
-  楊梅區: { no2: 12, so2: 2.0, co: 0.36, pm10: 34 },
-  龍潭區: { no2: 10, so2: 1.9, co: 0.36, pm10: 33 },
-  觀音區: { no2: 16, so2: 3.5, co: 0.48, pm10: 50 },
-  新屋區: { no2: 14, so2: 3.0, co: 0.46, pm10: 48 },
-  復興區: { no2: 5,  so2: 1.2, co: 0.20, pm10: 20 },
-};
+
 
 /* ── 污染物名稱 JSX（供等級列使用） ─────────────────── */
 const POLLUTANT_NAME_JSX: Record<PollutantKey, React.ReactNode> = {
@@ -279,13 +263,11 @@ export default function HealthPage() {
     if (!sitename) return null;
     const station = allStations.find((s) => s.sitename === sitename);
     if (!station) return null;
-    const base = DISTRICT_STATIC_AQ[district] ?? DISTRICT_STATIC_AQ['中壢區'];
-    return { district, aqi: station.aqi || base.aqi };
+    return { district, aqi: station.aqi };
   }, [district, allStations]);
 
-  const base = DISTRICT_STATIC_AQ[district] ?? DISTRICT_STATIC_AQ['中壢區'];
   const live = remoteMetrics?.district === district ? remoteMetrics : null;
-  const aqi  = live?.aqi ?? base.aqi;
+  const aqi  = live?.aqi ?? 0;
 
   const level = useMemo(() => getAqiLevel(aqi), [aqi]);
   useEffect(() => { setPreviewLevelId(null); }, [district]);
@@ -319,14 +301,13 @@ export default function HealthPage() {
     return allStations.find((s) => s.sitename === sitename) ?? null;
   }, [district, allStations]);
 
-  const extStatic = DISTRICT_EXTENDED[district] ?? DISTRICT_EXTENDED['中壢區'];
-  const pollutantValues: Record<PollutantKey, number> = {
-    'PM2.5': liveStation?.pm25 || (DISTRICT_STATIC_AQ[district]?.pm25 ?? 18),
-    'PM10':  liveStation?.pm10 || extStatic.pm10,
-    'O₃':   liveStation?.o3   || (DISTRICT_STATIC_AQ[district]?.o3 ?? 42),
-    'NO₂':  liveStation?.no2  || extStatic.no2,
-    'SO₂':  liveStation?.so2  || extStatic.so2,
-    'CO':   liveStation?.co   || extStatic.co,
+  const pollutantValues: Record<PollutantKey, number | null> = {
+    'PM2.5': liveStation ? liveStation.pm25 : null,
+    'PM10':  liveStation ? liveStation.pm10 : null,
+    'O₃':   liveStation ? liveStation.o3   : null,
+    'NO₂':  liveStation ? liveStation.no2  : null,
+    'SO₂':  liveStation ? liveStation.so2  : null,
+    'CO':   liveStation ? liveStation.co   : null,
   };
 
   /* ── AQI 資訊框 ──────────────────────────────────────── */

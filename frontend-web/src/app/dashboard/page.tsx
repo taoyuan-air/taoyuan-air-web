@@ -8,14 +8,11 @@ import {
 import type { MoeStationData } from '@shared/api/moe';
 import {
   getWeatherIconKey,
-  MOCK_CURRENT_WEATHER,
-  generateMockForecast,
   type CurrentWeatherData,
   type ForecastDay,
   type WeatherIconKey,
 } from '@shared/api/cwa';
 import {
-  DISTRICT_STATIC_AQ,
   EPA_STATION_TO_DISTRICT,
   findNearestDistrict,
 } from '@shared/constants/districts';
@@ -48,21 +45,7 @@ const COLORS = {
   hazardous: '#1a0028',
 };
 
-const DISTRICT_EXTENDED: Record<string, { no2: number; so2: number; co: number; pm10: number }> = {
-  桃園區: { no2: 15, so2: 2.5, co: 0.45, pm10: 45 },
-  中壢區: { no2: 15, so2: 1.3, co: 0.41, pm10: 44 },
-  八德區: { no2: 12, so2: 2.1, co: 0.38, pm10: 38 },
-  龜山區: { no2: 18, so2: 3.2, co: 0.55, pm10: 52 },
-  蘆竹區: { no2: 11, so2: 2.0, co: 0.35, pm10: 32 },
-  大園區: { no2: 10, so2: 2.8, co: 0.30, pm10: 30 },
-  大溪區: { no2: 9, so2: 1.8, co: 0.28, pm10: 28 },
-  平鎮區: { no2: 13, so2: 2.2, co: 0.40, pm10: 36 },
-  楊梅區: { no2: 12, so2: 2.0, co: 0.36, pm10: 34 },
-  龍潭區: { no2: 10, so2: 1.9, co: 0.36, pm10: 33 },
-  觀音區: { no2: 16, so2: 3.5, co: 0.48, pm10: 50 },
-  新屋區: { no2: 14, so2: 3.0, co: 0.46, pm10: 48 },
-  復興區: { no2: 5, so2: 1.2, co: 0.20, pm10: 20 },
-};
+
 
 const TREND_DATA = [
   0.3, 0.2, 0.3, 0.5, 0.58, 0.47, 0.48, 0.52, 0.65, 0.42, 0.38,
@@ -377,9 +360,9 @@ function WeatherCard({
   const CurrentIcon = WEATHER_ICON_MAP[getWeatherIconKey(current.weather)];
 
   const stats = [
-    { Icon: Droplet, val: `${current.humidity}%`, label: '濕度' },
-    { Icon: Wind, val: `${current.windSpeed}m/s`, label: '風速' },
-    { Icon: CloudRain, val: `${past1hrRain}mm`, label: '近1時雨量' },
+    { Icon: Droplet, val: current.humidity ? `${current.humidity}%` : '—', label: '濕度' },
+    { Icon: Wind, val: current.windSpeed ? `${current.windSpeed}m/s` : '—', label: '風速' },
+    { Icon: CloudRain, val: past1hrRain ? `${past1hrRain}mm` : '—', label: '近1時雨量' },
   ];
 
   return (
@@ -388,17 +371,17 @@ function WeatherCard({
       <div className="weather-current-row">
         <div>
           <div className="weather-temp-row">
-            <strong className="weather-temp-big">{current.temperature}°</strong>
+            <strong className="weather-temp-big">{current.temperature ? `${current.temperature}°` : '—'}</strong>
             <span className="weather-district-badge">
               <MapPin size={10} />
               {district}
             </span>
           </div>
-          <p className="weather-desc">{current.weather}</p>
+          <p className="weather-desc">{current.weather || '—'}</p>
           <div className="weather-hilo-row">
-            <span className="weather-hi">{current.dailyHigh}°</span>
+            <span className="weather-hi">{current.dailyHigh ? `${current.dailyHigh}°` : '—'}</span>
             <span className="weather-sep">/</span>
-            <span className="weather-lo">{current.dailyLow}°</span>
+            <span className="weather-lo">{current.dailyLow ? `${current.dailyLow}°` : '—'}</span>
           </div>
         </div>
         <span className="weather-icon-circle">
@@ -1468,9 +1451,11 @@ function DashboardStyles() {
 export default function DashboardPage() {
   const [district, setDistrict] = useState('中壢區');
   const [allStations, setAllStations] = useState<MoeStationData[]>([]);
-  const [currentWeather, setCurrentWeather] = useState<CurrentWeatherData>(MOCK_CURRENT_WEATHER);
-  const [forecast, setForecast] = useState<ForecastDay[]>(generateMockForecast());
-  const [past1hrRain, setPast1hrRain] = useState('0.0');
+  const [currentWeather, setCurrentWeather] = useState<CurrentWeatherData | null>(null);
+  const [forecast, setForecast] = useState<ForecastDay[] | null>(null);
+  const [past1hrRain, setPast1hrRain] = useState<string | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState(true);
+  const [weatherError, setWeatherError] = useState(false);
 
   useEffect(() => {
     if (!navigator.geolocation) return; // 不支援定位，維持預設中壢區
@@ -1495,14 +1480,18 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    setWeatherLoading(true);
+    setWeatherError(false);
     fetch(`${API_BASE}/cwa?district=${encodeURIComponent(district)}`)
-      .then(r => r.json())
-      .then(({ data: { current, forecast, past1hrRain } }) => {
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then(({ data: { current, forecast, past1hrRain }, isFallback }) => {
+        if (isFallback) return;   // 假資料不顯示，維持 null → 顯示「目前無資料」
         setCurrentWeather(current);
         setForecast(forecast);
         setPast1hrRain(past1hrRain);
       })
-      .catch(console.error);
+      .catch(() => setWeatherError(true))
+      .finally(() => setWeatherLoading(false));
   }, [district]);
 
   const remoteMetrics = useMemo(() => {
@@ -1515,38 +1504,28 @@ export default function DashboardPage() {
     const station = allStations.find((s) => s.sitename === sitename);
     if (!station) return null;
 
-    const base = DISTRICT_STATIC_AQ[district] ?? DISTRICT_STATIC_AQ.中壢區;
     return {
       district,
-      aqi:  station.aqi  || base.aqi,
-      pm25: station.pm25 || base.pm25,
+      aqi:  station.aqi,
+      pm25: station.pm25,
       pm10: station.pm10,
-      o3:   station.o3   || base.o3,
+      o3:   station.o3,
       no2:  station.no2,
       so2:  station.so2,
       co:   station.co,
     };
   }, [district, allStations]);
 
-  const base = DISTRICT_STATIC_AQ[district] ?? DISTRICT_STATIC_AQ.中壢區;
-  const ext = DISTRICT_EXTENDED[district] ?? DISTRICT_EXTENDED.中壢區;
   const live = remoteMetrics?.district === district ? remoteMetrics : null;
-  const aqi = live?.aqi ?? base.aqi;
-  const pm25 = live?.pm25 ?? base.pm25;
-  const o3 = live?.o3 ?? base.o3;
-  const no2  = live?.no2  ?? ext.no2;
-  const so2  = live?.so2  ?? ext.so2;
-  const co   = live?.co   ?? ext.co;
-  const pm10 = live?.pm10 ?? ext.pm10;
-  const activity = getActivityInfo(aqi);
+  const aqi  = live?.aqi  ?? null;
+  const pm25 = live?.pm25 ?? null;
+  const o3   = live?.o3   ?? null;
+  const no2  = live?.no2  ?? null;
+  const so2  = live?.so2  ?? null;
+  const co   = live?.co   ?? null;
+  const pm10 = live?.pm10 ?? null;
+  const activity = getActivityInfo(aqi ?? 0);
   const ActivityIcon = activity.icon;
-
-  const pollutants = [
-    { name: <>NO<sub className="text-xs">2</sub></>, sub: '二氧化氮', value: no2, unit: 'ppb' },
-    { name: <>SO<sub className="text-xs">2</sub></>, sub: '二氧化硫', value: so2, unit: 'ppb' },
-    { name: 'CO', sub: '一氧化碳', value: co.toFixed(2), unit: 'ppm' },
-    { name: <>PM<sub className="text-xs">10</sub></>, sub: '懸浮微粒', value: pm10, unit: 'μg/m³' },
-  ];
 
   return (
     <>
@@ -1579,10 +1558,16 @@ export default function DashboardPage() {
               <div className="first-row-section">
                 <SecLabel title="AQI 空氣品質指標" />
                 <div className="aqi-card">
-                  <div className="aqi-block">
-                    <AQIGauge key={`aqi-${district}-${aqi}`} aqi={aqi} animationKey={`${district}-${aqi}`} />
-                  </div>
-                  <span className="aqi-hint">數值越低，空氣品質越好</span>
+                  {aqi !== null ? (
+                    <div className="aqi-block">
+                      <AQIGauge key={`aqi-${district}-${aqi}`} aqi={aqi} animationKey={`${district}-${aqi}`} />
+                      <span className="aqi-hint">數值越低，空氣品質越好</span>
+                    </div>
+                  ) : (
+                    <div className="aqi-block" style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600, padding: '24px 0', textAlign: 'center' }}>
+                      目前無資料
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1597,34 +1582,46 @@ export default function DashboardPage() {
                       <span className="pollut-cell-name">PM<sub>2.5</sub></span>
                       <span className="pollut-cell-sub">細懸浮微粒</span>
                     </div>
-                    <div className="pollut-cell-value">
-                      <span style={{ color: getPM25Color(pm25) }}>{pm25}</span>
-                      <small>μg/m³</small>
-                    </div>
-                    <HBar
-                      key={`pm25-${district}-${pm25}`}
-                      value={pm25} max={150} markerVal={15.4}
-                      color={getPM25Color(pm25)}
-                      animationKey={`${district}-pm25-${pm25}`}
-                    />
-                    <span className="pollut-cell-ref">參考值 15.4 μg/m³</span>
+                    {pm25 !== null ? (
+                      <>
+                        <div className="pollut-cell-value">
+                          <span style={{ color: getPM25Color(pm25) }}>{pm25}</span>
+                          <small>μg/m³</small>
+                        </div>
+                        <HBar
+                          key={`pm25-${district}-${pm25}`}
+                          value={pm25} max={150} markerVal={15.4}
+                          color={getPM25Color(pm25)}
+                          animationKey={`${district}-pm25-${pm25}`}
+                        />
+                        <span className="pollut-cell-ref">參考值 15.4 μg/m³</span>
+                      </>
+                    ) : (
+                      <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
+                    )}
                   </div>
                   <div className="pollut-cell">
                     <div className="pollut-cell-header">
                       <span className="pollut-cell-name">O<sub>3</sub></span>
                       <span className="pollut-cell-sub">臭氧</span>
                     </div>
-                    <div className="pollut-cell-value">
-                      <span style={{ color: getO3Color(o3) }}>{o3}</span>
-                      <small>ppb</small>
-                    </div>
-                    <HBar
-                      key={`o3-${district}-${o3}`}
-                      value={o3} max={200} markerVal={54}
-                      color={getO3Color(o3)}
-                      animationKey={`${district}-o3-${o3}`}
-                    />
-                    <span className="pollut-cell-ref">參考值 54 ppb</span>
+                    {o3 !== null ? (
+                      <>
+                        <div className="pollut-cell-value">
+                          <span style={{ color: getO3Color(o3) }}>{o3}</span>
+                          <small>ppb</small>
+                        </div>
+                        <HBar
+                          key={`o3-${district}-${o3}`}
+                          value={o3} max={200} markerVal={54}
+                          color={getO3Color(o3)}
+                          animationKey={`${district}-o3-${o3}`}
+                        />
+                        <span className="pollut-cell-ref">參考值 54 ppb</span>
+                      </>
+                    ) : (
+                      <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
+                    )}
                   </div>
                   <div className="pollut-cell">
                     <div className="pollut-cell-header">
@@ -1632,8 +1629,11 @@ export default function DashboardPage() {
                       <span className="pollut-cell-sub">二氧化氮</span>
                     </div>
                     <div className="pollut-cell-value">
-                      <span style={{ color: C.rose }}>{no2}</span>
-                      <small>ppb</small>
+                      {no2 !== null ? (
+                        <><span style={{ color: C.rose }}>{no2}</span><small>ppb</small></>
+                      ) : (
+                        <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
+                      )}
                     </div>
                   </div>
                   <div className="pollut-cell">
@@ -1642,8 +1642,11 @@ export default function DashboardPage() {
                       <span className="pollut-cell-sub">二氧化硫</span>
                     </div>
                     <div className="pollut-cell-value">
-                      <span style={{ color: C.rose }}>{so2}</span>
-                      <small>ppb</small>
+                      {so2 !== null ? (
+                        <><span style={{ color: C.rose }}>{so2}</span><small>ppb</small></>
+                      ) : (
+                        <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
+                      )}
                     </div>
                   </div>
                   <div className="pollut-cell">
@@ -1652,8 +1655,11 @@ export default function DashboardPage() {
                       <span className="pollut-cell-sub">一氧化碳</span>
                     </div>
                     <div className="pollut-cell-value">
-                      <span style={{ color: C.rose }}>{co.toFixed(2)}</span>
-                      <small>ppm</small>
+                      {co !== null ? (
+                        <><span style={{ color: C.rose }}>{co.toFixed(2)}</span><small>ppm</small></>
+                      ) : (
+                        <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
+                      )}
                     </div>
                   </div>
                   <div className="pollut-cell">
@@ -1662,8 +1668,11 @@ export default function DashboardPage() {
                       <span className="pollut-cell-sub">懸浮微粒</span>
                     </div>
                     <div className="pollut-cell-value">
-                      <span style={{ color: C.rose }}>{pm10}</span>
-                      <small>μg/m³</small>
+                      {pm10 !== null ? (
+                        <><span style={{ color: C.rose }}>{pm10}</span><small>μg/m³</small></>
+                      ) : (
+                        <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1684,7 +1693,13 @@ export default function DashboardPage() {
               </div>
 
               <div>
-                <SecLabel title="AI 趨勢分析" />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+                  <div className="dash-section-label" style={{ marginBottom: 0 }}>
+                    <div className="dash-section-dot" />
+                    <span>AI 趨勢分析</span>
+                  </div>
+                  <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa', fontStyle: 'italic' }}>mock data</span>
+                </div>
                 <div className="insight-card">
                   <span className="insight-icon">
                     <TrendingDown size={16} />
@@ -1700,7 +1715,13 @@ export default function DashboardPage() {
 
             <section className="trend-section">
               <div className="trend-heading">
-                <SecLabel title={<>PM<sub className="text-xs">2.5</sub> 趨勢</>} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div className="dash-section-label" style={{ marginBottom: 0 }}>
+                    <div className="dash-section-dot" />
+                    <span>PM<sub style={{ fontSize: '0.75em' }}>2.5</sub> 趨勢</span>
+                  </div>
+                  <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa', fontStyle: 'italic' }}>mock data</span>
+                </div>
                 <span className="scroll-hint">
                   <ChevronsRight size={13} />
                   左右滑動查看
@@ -1712,12 +1733,18 @@ export default function DashboardPage() {
 
           <section className="weather-section" aria-label={`${district} 天氣預報`}>
             <SecLabel title="天氣"/>
-            <WeatherCard
-              district={district}
-              current={currentWeather}
-              forecast={forecast}
-              past1hrRain={past1hrRain}
-            />
+            {weatherLoading ? (
+              <div style={{ padding: '24px 0', textAlign: 'center', color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>載入中…</div>
+            ) : weatherError || !currentWeather || !forecast ? (
+              <div style={{ padding: '24px 0', textAlign: 'center', color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>目前無資料</div>
+            ) : (
+              <WeatherCard
+                district={district}
+                current={currentWeather}
+                forecast={forecast}
+                past1hrRain={past1hrRain ?? '0.0'}
+              />
+            )}
           </section>
         </section>
 
