@@ -15,7 +15,7 @@
 所有原始資料檔案（txt / csv / xlsx / json）**不納入 Git 版控**，僅保留資料夾結構（`.gitkeep`）。
 原始資料請自行放入對應資料夾後執行匯入腳本。
 
-## 資料存放位置（依老師 11/13 列的 6 類）
+## 資料存放位置
  
 | # | 資料 | 歷史資料 | 即時資料 |
 | --- | --- | --- | --- |
@@ -31,6 +31,7 @@
 ```text
 data/raw/
 ├── moe-stations/          # 1. 環境部 6 站（桃園/大園/觀音/平鎮/龍潭/中壢）
+│                     
 │   ├── AQX_P_205_Resource/
 │   ├── AQX_P_206_Resource/
 │   ├── AQX_P_207_Resource/
@@ -38,6 +39,7 @@ data/raw/
 │   ├── AQX_P_209_Resource/
 │   └── AQX_P_255_Resource/
 │
+├── pollution-events/      # 1. 歷史高污染事件列表（O3_events.csv、PM25_events.csv）
 ├── cwa-stations/          # 2. 氣象署（Package_24780/24781/24937）
 │   ├── Package_24780/
 │   ├── Package_24781/
@@ -63,20 +65,19 @@ data/raw/
 │   └── 桃園市固定污染源戴奧辛、重金屬（鉛、鎘、汞）及氯化氫排放檢測資料.csv
 │
 │
-└── aod/                   # （不在 6 類內，待老師確認是否保留）MAIAC 衛星 AOD
-    ├── maiac_crop/        # 裁切檔（download_maiac.py 產生，或從雲端取得，約 300 MB）
+└── aod/                   # MAIAC 衛星 AOD
+    ├── maiac_crop/        # 裁切檔（download_maiac.py 產生，約 300 MB）
     │   └── <年>/MCD19A2.AYYYYDDD.h28v06|h29v06.061.*.npz
     └── boundaries/        # 內政部縣市界線（補 aod_grids.county 用）
         └── COUNTY_MOI_1140318.gml
 ```
 
-### SFTP 上傳資料夾（第 6 類 IOP，依老師的架構）
+### SFTP 上傳資料夾
  
-由大氣系經 SFTP 上傳，只保留 IOP 期間（IOP1 3/27–4/03 觀音、IOP2 8/17–8/24 大園）。新檔上傳後手動執行對應的匯入腳本。
  
 ```text
 /data/sftp_root/uploads/
-├── NAQO/                          # 預留（NAQO 目前由 Supabase 同步，不經 SFTP）
+├── NAQO/                          # 中大空品站
 └── TYDEP/
     ├── 2026IOP1/
     │   ├── UAS/                   # 無人機
@@ -85,12 +86,9 @@ data/raw/
     │   ├── miniMPL/               # 微脈衝光達
     │   ├── Aerosol Chemistry/     # 氣膠化學濾紙
     │   ├── VOCs/                  # VOCs 採樣罐
-    │   └── Hg/                    # 大氣汞（含 Notes.txt：採樣時間表與標記定義）
+    │   └── Hg/                    # 大氣汞
     └── 2026IOP2/                  # 同上
 ```
- 
-UAS、LCS、Hg、WindLidar 用 `--raw-dir /data/sftp_root/uploads/TYDEP` 會同時讀到 IOP1 和 IOP2；VOCs、氣膠化學請指定到儀器資料夾（見匯入腳本對照）。
-本機測試時可把檔案放在任意資料夾，再用 `--raw-dir` 指定。
 
 ## Processed 資料結構
 
@@ -125,8 +123,6 @@ DWL_L02240328_L1_UVW_20260327_Guanyin_V1.txt
  │      └─ 儀器序號
  └─ 都卜勒風光達
 ```
-- `station_id` 為 `L02240328_Guanyin`；匯入某一天前先刪掉同一天的舊資料再寫入
-- 2026/11 依老師指示清除舊資料；舊檔名與舊匯入程式 `import_wind_lidar.py` 已移除
 
 ### UAS（無人機）
 ```
@@ -141,11 +137,6 @@ UAS_POM-1782_L2_o3_20260330_1647_Guanyin_V1.txt        # POM 臭氧儀，只有 
  │    └─ 儀器（Aeromount-M4、POM-1782、POM-1720）
  └─ 無人機系統
 ```
-- 目前資料：2026IOP1 觀音 3/30 共 6 趟（POM-1782）、2026IOP2 大園 8/21 共 6 趟（POM-1720）
-- 同一趟飛行的兩個儀器檔合併為同一個 `flight_id`（`YYYYMMDD_HHMM`）；O3 以 POM 為準
-- `PM2p5` 欄位對應 `PM2.5`；`Max agl: 300 m` 讀為最大離地高度
-- 分隔線後的「單位行」與「欄名行」順序不固定（IOP1 單位在上、IOP2 欄名在上），程式以開頭為 `agl` 的那行當欄名
-- `-999`（Missing_value）、`-888`（QC_rejected）、`NaN` 不存數值，`data_quality` 分別標 `missing`、`rejected`、`invalid`，剖面圖不會畫出
 
 ## 匯入腳本對照
  
@@ -164,11 +155,10 @@ UAS_POM-1782_L2_o3_20260330_1647_Guanyin_V1.txt        # POM 臭氧儀，只有 
 | IOP 微型感測器 | `scripts/import_iop_lcs.py` | `--raw-dir /data/sftp_root/uploads/TYDEP`；逐時 8 項；-999 缺值不匯入、-888 存成 QC |
 | IOP 大氣汞 | `scripts/import_iop_hg.py` | `--raw-dir /data/sftp_root/uploads/TYDEP`；採樣時間依程式內 `SCHEDULE_2026` 對應（IOP2 檔案的日期沿用 IOP1） |
 | IOP VOCs | `scripts/import_iop_vocs.py` | 每期分開指定：`--raw-dir /data/sftp_root/uploads/TYDEP/2026IOP1/VOCs`（IOP2 同理）；指定整個 `TYDEP` 會讀到其他儀器的 xlsx 而報錯；IOP 以檔名為準 |
-| IOP 氣膠化學 | `scripts/import_iop_aerosol.py` | 每期分開指定：`--raw-dir "/data/sftp_root/uploads/TYDEP/2026IOP1/Aerosol Chemistry"`（IOP2 同理，路徑有空格要加引號）；指定整個 `TYDEP` 會讀到其他儀器的 xlsx 而報錯 |
-| IOP miniMPL | `scripts/import_iop_mpl.py` | 預設讀 `/data/sftp_root/uploads/TYDEP/2026IOP{1,2}/miniMPL/`；需先安裝 `netCDF4`；時間用檔內 `Time`（UTC）；整列 NaN 的時間不存；`--iop IOP1\|IOP2`、`--dry-run` |
- 
-每小時排程：`scripts/run_data_imports.sh`（`deploy/systemd/taoyuan-air-data-import.{service,timer}`）只匯入 TYDEP 即時資料。IOP 資料改為上傳後手動執行上表的 IOP 腳本。
- 
+| IOP 氣膠化學 | `scripts/import_iop_aerosol.py` | 每期分開指定：`--raw-dir "/data/sftp_root/uploads/TYDEP/2026IOP1/Aerosol Chemistry"` |
+| IOP miniMPL | `scripts/import_iop_mpl.py` | 需先安裝 `netCDF4`；`--iop IOP1\|IOP2`、`--dry-run` |
+| 歷史高污染事件 | `scripts/import_pollution_events.py` | 讀 `raw/pollution-events/O3_events.csv`、`PM25_events.csv`；`--dry-run` |
+
 ## 匯入前置作業
  
 1. 確認 Docker 容器已啟動：`docker-compose up -d postgres`

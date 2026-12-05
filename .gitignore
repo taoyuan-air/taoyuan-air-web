@@ -51,6 +51,11 @@ data/raw/WindLidar/*
 !data/raw/WindLidar/
 !data/raw/WindLidar/.gitkeep
 
+# Pollution events - keep folder structure, ignore data files
+data/raw/pollutant-events/*
+!data/raw/pollution-events/
+!data/raw/pollution-events/.gitkeep
+
 # CWA stations - keep folder structure, ignore data files
 data/raw/cwa-stations/*
 !data/raw/cwa-stations/
