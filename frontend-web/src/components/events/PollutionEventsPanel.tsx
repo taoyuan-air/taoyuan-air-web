@@ -9,7 +9,7 @@
  * - 表格：標題列固定在頂部（表格本身可捲動）
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import {
   fetchPollutionEvents,
@@ -83,8 +83,8 @@ export default function PollutionEventsPanel() {
   }, [queryKey, pollutant, year, season]);
 
   const loading = result?.key !== queryKey;
-  const data    = loading ? null : result?.data ?? null;
-  const error   = loading ? null : result?.error ?? null;
+  const data    = result?.data ?? null;
+  const error   = !loading ? (result?.error ?? null) : null;
 
   const stats = useMemo(() => {
     if (!data) return null;
@@ -131,38 +131,24 @@ export default function PollutionEventsPanel() {
           ))}
         </ChipGroup>
 
-        <select
-          aria-label="年份"
-          value={year ?? ''}
-          onChange={(e) => setYear(e.target.value ? Number(e.target.value) : null)}
-          style={{
-            padding: '7px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700,
-            color: C.muted, background: 'rgba(255,255,255,0.80)',
-            border: `1px solid ${C.roseBorder}`, cursor: 'pointer', fontFamily: 'inherit',
-          }}
-        >
-          <option value="">全部年份</option>
-          {years.map((y) => <option key={y} value={y}>{y} 年</option>)}
-        </select>
+        <YearPicker value={year} options={years} onChange={setYear} />
       </div>
 
       {/* 統計 */}
-      {stats && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+      <div style={{ minHeight: 60, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
+        {stats && <>
           <StatBox label="事件數" value={`${stats.total} 個`} />
           <StatBox label="事件總天數" value={`${stats.days} 天`} />
           <StatBox label="6 站同時達標" value={`${stats.six} 個`} />
-        </div>
-      )}
+        </>}
+      </div>
 
       {/* 表格 */}
       <div style={{
         background: C.glass, borderRadius: 16,
         border: `1px solid ${C.glassBorder}`, boxShadow: C.glassShadow, overflow: 'hidden',
       }}>
-        {loading ? (
-          <Message>載入中…</Message>
-        ) : error ? (
+        {error ? (
           <Message>
             資料暫時無法取得
             <button type="button" onClick={() => setReloadKey((k) => k + 1)} style={{
@@ -173,7 +159,7 @@ export default function PollutionEventsPanel() {
         ) : !data || data.events.length === 0 ? (
           <Message>沒有符合條件的事件</Message>
         ) : (
-          <div style={{ maxHeight: 460, overflow: 'auto' }}>
+          <div style={{ maxHeight: 460, overflow: 'auto', opacity: loading ? 0.45 : 1, transition: 'opacity 0.15s' }}>
             <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12 }}>
               <thead>
                 <tr>
@@ -222,10 +208,6 @@ export default function PollutionEventsPanel() {
           </div>
         )}
       </div>
-
-      <p style={{ margin: 0, fontSize: 11, color: C.hint }}>
-        資料來源：老師提供之桃園區域高污染事件列表（依環境部測站資料整理）。季節依事件開始日期判定。
-      </p>
     </section>
   );
 }
@@ -265,14 +247,29 @@ function Chip({ active, onClick, color = C.rose, children }: {
       onClick={onClick}
       aria-pressed={active}
       style={{
-        padding: '5px 14px', borderRadius: 999, border: 'none', cursor: 'pointer',
-        fontSize: 12, fontWeight: active ? 800 : 600, fontFamily: 'inherit',
+        display: 'grid', padding: '5px 14px', borderRadius: 999, border: 'none', cursor: 'pointer',
+        fontSize: 12, fontFamily: 'inherit',
         color: active ? '#fff' : C.muted,
         background: active ? color : 'transparent',
-        transition: 'all 0.15s',
+        transition: 'background 0.15s, color 0.15s',
+        fontWeight: active ? 800 : 600,
       }}
     >
-      {children}
+      {/*
+        grid 讓兩個 span 重疊在同一個 cell。
+        隱藏層固定 fontWeight 800 撐住最大寬度；
+        可見層疊在上面顯示真實內容。
+        兩層高度相同，按鈕高度正常。
+      */}
+      <span aria-hidden style={{
+        gridArea: '1/1', fontWeight: 800, visibility: 'hidden',
+        whiteSpace: 'nowrap', pointerEvents: 'none',
+      }}>
+        {children}
+      </span>
+      <span style={{ gridArea: '1/1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {children}
+      </span>
     </button>
   );
 }
@@ -293,6 +290,100 @@ function Message({ children }: { children: React.ReactNode }) {
   return (
     <div style={{ padding: '36px 20px', textAlign: 'center', fontSize: 13, fontWeight: 600, color: C.muted }}>
       {children}
+    </div>
+  );
+}
+
+/* ── 自訂年份選擇器 ──────────────────────────────────────── */
+
+function YearPicker({ value, options, onChange }: {
+  value: number | null;
+  options: number[];
+  onChange: (v: number | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  // 點擊外部關閉
+  useEffect(() => {
+    if (!open) return;
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [open]);
+
+  const label = value ? `${value} 年` : '全部年份';
+
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      {/* 觸發按鈕 */}
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        style={{
+          display: 'flex', alignItems: 'center', gap: 6,
+          padding: '7px 12px 7px 14px', borderRadius: 999,
+          fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
+          color: value ? C.rose : C.muted,
+          background: value ? C.roseAlpha : 'rgba(255,255,255,0.80)',
+          border: `1px solid ${value ? C.rose : C.roseBorder}`,
+          transition: 'all 0.15s',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {label}
+        {/* 箭頭 */}
+        <svg
+          width="10" height="10" viewBox="0 0 10 10" fill="none"
+          style={{ transition: 'transform 0.15s', transform: open ? 'rotate(180deg)' : 'rotate(0deg)', flexShrink: 0 }}
+        >
+          <path d="M2 3.5L5 6.5L8 3.5" stroke={value ? C.rose : C.hint} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+
+      {/* 下拉清單 */}
+      {open && (
+        <div
+          role="listbox"
+          aria-label="年份"
+          style={{
+            position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 50,
+            minWidth: '100%', padding: '6px',
+            background: 'rgba(255,255,255,0.97)', borderRadius: 14,
+            border: `1px solid ${C.roseBorder}`,
+            boxShadow: '0 8px 28px rgba(30,58,95,0.14)',
+            display: 'flex', flexDirection: 'column', gap: 2,
+          }}
+        >
+          {[null, ...options].map((y) => {
+            const isActive = value === y;
+            const itemLabel = y ? `${y} 年` : '全部年份';
+            return (
+              <button
+                key={y ?? 'all'}
+                type="button"
+                role="option"
+                aria-selected={isActive}
+                onClick={() => { onChange(y); setOpen(false); }}
+                style={{
+                  padding: '7px 14px', borderRadius: 8, border: 'none', cursor: 'pointer',
+                  fontSize: 12, fontWeight: isActive ? 800 : 600, fontFamily: 'inherit',
+                  textAlign: 'left', whiteSpace: 'nowrap',
+                  color: isActive ? '#fff' : C.muted,
+                  background: isActive ? C.rose : 'transparent',
+                  transition: 'background 0.1s, color 0.1s',
+                }}
+              >
+                {itemLabel}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
