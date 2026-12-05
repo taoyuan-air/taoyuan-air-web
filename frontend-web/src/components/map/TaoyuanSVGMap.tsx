@@ -2,6 +2,13 @@
 
 import React from 'react';
 
+export interface WeatherOverlay {
+  temperature: number | null;
+  dailyHigh: number | null;
+  dailyLow: number | null;
+  weatherIcon: React.ReactNode;
+}
+
 const DISTRICT_COLOR_MAP: Record<string, string> = {
   '#A3D457': '新屋區',
   '#FECD36': '觀音區',
@@ -433,9 +440,10 @@ z`,
 interface Props {
   selectedDistrict: string | null;
   onSelectDistrict: (district: string) => void;
+  weather?: WeatherOverlay | null;
 }
 
-export default function TaoyuanSVGMap({ selectedDistrict, onSelectDistrict }: Props) {
+export default function TaoyuanSVGMap({ selectedDistrict, onSelectDistrict, weather }: Props) {
   const districts = Object.entries(DISTRICT_COLOR_MAP).sort(([, a], [, b]) => {
     if (a === selectedDistrict) return 1;
     if (b === selectedDistrict) return -1;
@@ -463,7 +471,7 @@ export default function TaoyuanSVGMap({ selectedDistrict, onSelectDistrict }: Pr
       <style>{`
         .taoyuan-district {
           cursor: pointer;
-          fill: #EBF3FE;
+          fill: #C9DFF6;
           stroke: rgba(240,246,255,0.96);
           stroke-width: 4;
 		  paint-order: stroke;
@@ -479,7 +487,7 @@ export default function TaoyuanSVGMap({ selectedDistrict, onSelectDistrict }: Pr
             filter 0.28s ease;
         }
         .taoyuan-district:hover {
-          fill: #BFDBFE;
+          fill: #93C5FD;
 		  paint-order: normal;
         }
         .taoyuan-district.selected {
@@ -585,6 +593,8 @@ export default function TaoyuanSVGMap({ selectedDistrict, onSelectDistrict }: Pr
           </g>
         </g>
       )}
+
+      {/* 天氣 overlay 已移至地圖外部 */}
     </svg>
   );
 }
