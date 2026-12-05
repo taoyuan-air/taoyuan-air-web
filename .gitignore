@@ -51,6 +51,10 @@ data/raw/WindLidar/*
 !data/raw/WindLidar/
 !data/raw/WindLidar/.gitkeep
 
+# Pollution events - 老師提供的事件列表（小檔，納入版控方便 VM git pull）
+!data/raw/pollution-events/
+!data/raw/pollution-events/*.csv
+
 # CWA stations - keep folder structure, ignore data files
 data/raw/cwa-stations/*
 !data/raw/cwa-stations/
