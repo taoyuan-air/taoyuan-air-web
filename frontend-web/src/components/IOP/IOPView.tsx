@@ -66,6 +66,7 @@ function IOPCard({
   const lcsSites = iop.lcs_sites ?? 0;
   const hgSamples = iop.hg_samples ?? 0;
   const windDays = iop.wind_lidar_days ?? 0;
+  const spatialDays = iop.spatial_days ?? 0;
   const officialDays = calcDays(iop.start_date, iop.end_date);
   const startZH = formatDateZH(iop.start_date);
   const endZH   = formatDateZH(iop.end_date);
@@ -164,6 +165,13 @@ function IOPCard({
 
         {/* 第三行：統計資訊格子 */}
         <div className="iop-stat-grid">
+          {/* PM2.5 空間推估（名稱與分頁標籤一致） */}
+          <StatCell
+            icon={<Map size={13} strokeWidth={2} color={C.rose} />}
+            label={<>PM<sub style={{ fontSize: '0.72em' }}>2.5</sub> 空間推估</>}
+            value={spatialDays > 0 ? `${spatialDays} 天` : '—'}
+            hovered={hovered}
+          />
           {/* 風光達資料天數（名稱與分頁標籤一致） */}
           <StatCell
             icon={<Wind size={13} strokeWidth={2} color={C.rose} />}
@@ -256,7 +264,7 @@ function StatCell({
   hovered,
 }: {
   icon: React.ReactNode;
-  label: string;
+  label: React.ReactNode;
   value: string;
   hovered: boolean;
 }) {
