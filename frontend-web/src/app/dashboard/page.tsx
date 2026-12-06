@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ChevronsRight, Frown, MapPin, Meh, Smile, TrendingDown,
+  ChevronsRight, Frown, MapPin, Meh, Smile,
   Sun, Cloud, CloudRain, CloudDrizzle, CloudLightning, Droplet, Wind,
 } from 'lucide-react';
 import type { MoeStationData } from '@shared/api/moe';
@@ -507,7 +507,7 @@ function DashboardStyles() {
       }
 
       .dashboard-panel {
-        height: auto;
+        height: 76%;
         min-height: 0;
         min-width: 0;
         max-width: 100%;
@@ -628,7 +628,6 @@ function DashboardStyles() {
       .weather-stat-sep { width: 1px; height: 28px; background: rgba(0,0,0,0.07); }
 
       .dashboard-first-row,
-      .dashboard-second-row,
       .dashboard-lower-row {
         display: grid;
         gap: 20px;
@@ -647,7 +646,7 @@ function DashboardStyles() {
       .first-row-scroll {
         display: grid;
         grid-template-columns: minmax(220px, 1fr) minmax(430px, 2.2fr);
-        gap: 24px;
+        gap: 45px;
         align-items: stretch;
       }
 
@@ -658,7 +657,7 @@ function DashboardStyles() {
       }
 
       .first-row-section > .dash-section-label {
-        margin-bottom: 10px;
+        margin-bottom: 30px;
       }
 
       .first-row-label-right {
@@ -670,22 +669,14 @@ function DashboardStyles() {
       }
 
       .first-row-label-right .dash-section-label {
-        margin-bottom: 0;
-      }
-
-      .dashboard-second-row {
-        grid-template-columns: minmax(310px, 1fr) 1px minmax(360px, 1.12fr);
-        align-items: start;
-        margin-top: 14px;
-        min-height: 0;
-        flex: 0 0 auto;
+        margin-bottom: 15px;
       }
 
       .dashboard-lower-row {
-        grid-template-columns: minmax(220px, 2fr) minmax(360px, 3fr);
+        grid-template-columns: minmax(220px, 1fr) minmax(430px, 2.2fr);
+        gap: 45px;
         align-items: start;
-        gap: 40px;
-        margin-top: 35px;
+        margin-top: 50px;
         min-height: 0;
         flex: 0 0 auto;
       }
@@ -699,7 +690,6 @@ function DashboardStyles() {
       }
 
       .dashboard-first-row > *,
-      .dashboard-second-row > *,
       .dashboard-lower-row > * {
         min-width: 0;
       }
@@ -811,6 +801,36 @@ function DashboardStyles() {
         grid-template-columns: repeat(2, 1fr);
         gap: 14px;
         min-width: 0;
+      }
+
+      .pollut-grid + .pollut-grid {
+        margin-top: 10px;
+      }
+
+      .pollut-grid-4col {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+      }
+
+      .pollut-cell-sm {
+        padding: 10px 10px;
+        gap: 6px;
+      }
+
+      .pollut-cell-name-sm {
+        font-size: 15px !important;
+      }
+
+      .pollut-cell-sub-sm {
+        font-size: 11px !important;
+      }
+
+      .pollut-cell-value-sm span {
+        font-size: 22px !important;
+      }
+
+      .pollut-cell-value-sm small {
+        font-size: 11px !important;
       }
 
 
@@ -1251,9 +1271,11 @@ function DashboardStyles() {
           width: 100%;
         }
 
+        .pollut-grid-4col {
+          grid-template-columns: repeat(4, 1fr);
+          gap: 6px;
+        }
 
-
-        .dashboard-second-row,
         .dashboard-lower-row {
           grid-template-columns: 1fr;
         }
@@ -1591,7 +1613,7 @@ export default function DashboardPage() {
               </div>
 
               {/* 污染物 section */}
-              <div className="first-row-section">
+              <div className="first-row-section pollut-trend-section">
                 <div className="first-row-label-right">
                   <SecLabel title="污染物詳情" sub="（每小時）" />
                 </div>
@@ -1642,55 +1664,57 @@ export default function DashboardPage() {
                       <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
                     )}
                   </div>
-                  <div className="pollut-cell">
+                </div>
+                <div className="pollut-grid pollut-grid-4col">
+                  <div className="pollut-cell pollut-cell-sm">
                     <div className="pollut-cell-header">
-                      <span className="pollut-cell-name">NO<sub>2</sub></span>
-                      <span className="pollut-cell-sub">二氧化氮</span>
+                      <span className="pollut-cell-name pollut-cell-name-sm">NO<sub>2</sub></span>
+                      <span className="pollut-cell-sub pollut-cell-sub-sm">二氧化氮</span>
                     </div>
-                    <div className="pollut-cell-value">
+                    <div className="pollut-cell-value pollut-cell-value-sm">
                       {no2 !== null ? (
                         <><span style={{ color: C.rose }}>{no2}</span><small>ppb</small></>
                       ) : (
-                        <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
+                        <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
                     </div>
                   </div>
-                  <div className="pollut-cell">
+                  <div className="pollut-cell pollut-cell-sm">
                     <div className="pollut-cell-header">
-                      <span className="pollut-cell-name">SO<sub>2</sub></span>
-                      <span className="pollut-cell-sub">二氧化硫</span>
+                      <span className="pollut-cell-name pollut-cell-name-sm">SO<sub>2</sub></span>
+                      <span className="pollut-cell-sub pollut-cell-sub-sm">二氧化硫</span>
                     </div>
-                    <div className="pollut-cell-value">
+                    <div className="pollut-cell-value pollut-cell-value-sm">
                       {so2 !== null ? (
                         <><span style={{ color: C.rose }}>{so2}</span><small>ppb</small></>
                       ) : (
-                        <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
+                        <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
                     </div>
                   </div>
-                  <div className="pollut-cell">
+                  <div className="pollut-cell pollut-cell-sm">
                     <div className="pollut-cell-header">
-                      <span className="pollut-cell-name">CO</span>
-                      <span className="pollut-cell-sub">一氧化碳</span>
+                      <span className="pollut-cell-name pollut-cell-name-sm">CO</span>
+                      <span className="pollut-cell-sub pollut-cell-sub-sm">一氧化碳</span>
                     </div>
-                    <div className="pollut-cell-value">
+                    <div className="pollut-cell-value pollut-cell-value-sm">
                       {co !== null ? (
                         <><span style={{ color: C.rose }}>{co.toFixed(2)}</span><small>ppm</small></>
                       ) : (
-                        <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
+                        <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
                     </div>
                   </div>
-                  <div className="pollut-cell">
+                  <div className="pollut-cell pollut-cell-sm">
                     <div className="pollut-cell-header">
-                      <span className="pollut-cell-name">PM<sub>10</sub></span>
-                      <span className="pollut-cell-sub">懸浮微粒</span>
+                      <span className="pollut-cell-name pollut-cell-name-sm">PM<sub>10</sub></span>
+                      <span className="pollut-cell-sub pollut-cell-sub-sm">懸浮微粒</span>
                     </div>
-                    <div className="pollut-cell-value">
+                    <div className="pollut-cell-value pollut-cell-value-sm">
                       {pm10 !== null ? (
                         <><span style={{ color: C.rose }}>{pm10}</span><small>μg/m³</small></>
                       ) : (
-                        <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
+                        <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
                     </div>
                   </div>
@@ -1700,35 +1724,13 @@ export default function DashboardPage() {
           </div>
 
           <div className="dashboard-lower-row">
-            <div className="dashboard-side-stack">
-              <div>
-                <SecLabel title="活動建議" />
-                <div className="advice-card" style={{ backgroundColor: `${activity.color}18`, border: `1px solid ${activity.color}55` }}>
-                  <span className="advice-icon" style={{ backgroundColor: `${activity.color}28`, borderColor: `${activity.color}88` }}>
-                    <ActivityIcon size={18} color={activity.color} />
-                  </span>
-                  <p>{activity.advice}</p>
-                </div>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-                  <div className="dash-section-label" style={{ marginBottom: 0 }}>
-                    <div className="dash-section-dot" />
-                    <span>AI 趨勢分析</span>
-                  </div>
-                  <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa', fontStyle: 'italic' }}>mock data</span>
-                </div>
-                <div className="insight-card">
-                  <span className="insight-icon">
-                    <TrendingDown size={16} />
-                  </span>
-                  <p className="insight-copy">
-                    <strong>PM<sub className="text-xs">2.5</sub> 濃度預計下降</strong>
-                    <span>未來 3 小時因海風輻合影響</span>
-                  </p>
-                  <span className="insight-chip">-12%</span>
-                </div>
+            <div>
+              <SecLabel title="活動建議" />
+              <div className="advice-card" style={{ backgroundColor: `${activity.color}18`, border: `1px solid ${activity.color}55` }}>
+                <span className="advice-icon" style={{ backgroundColor: `${activity.color}28`, borderColor: `${activity.color}88` }}>
+                  <ActivityIcon size={18} color={activity.color} />
+                </span>
+                <p>{activity.advice}</p>
               </div>
             </div>
 
