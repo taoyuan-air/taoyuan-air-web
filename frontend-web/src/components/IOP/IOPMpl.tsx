@@ -34,7 +34,7 @@ const C = {
 
 // 高度上限選項（km）
 const HEIGHT_OPTIONS = [1, 2, 3, 5, 8] as const;
-const DEFAULT_HEIGHT = 5;
+const DEFAULT_HEIGHT = 1;   // 老師 12 月：預設 1 km
 
 // 面板設定（colorscale 只使用 WindLidarPanel 已有的 Viridis / Plasma）
 const PANEL_CONFIGS = [
