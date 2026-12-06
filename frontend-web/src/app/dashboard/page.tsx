@@ -676,7 +676,7 @@ function DashboardStyles() {
         grid-template-columns: minmax(220px, 1fr) minmax(430px, 2.2fr);
         gap: 45px;
         align-items: start;
-        margin-top: 40px;
+        margin-top: 50px;
         min-height: 0;
         flex: 0 0 auto;
       }
