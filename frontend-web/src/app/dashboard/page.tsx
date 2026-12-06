@@ -507,7 +507,7 @@ function DashboardStyles() {
       }
 
       .dashboard-panel {
-        height: 72%;
+        height: 76%;
         min-height: 0;
         min-width: 0;
         max-width: 100%;
@@ -646,7 +646,7 @@ function DashboardStyles() {
       .first-row-scroll {
         display: grid;
         grid-template-columns: minmax(220px, 1fr) minmax(430px, 2.2fr);
-        gap: 24px;
+        gap: 45px;
         align-items: stretch;
       }
 
@@ -674,7 +674,7 @@ function DashboardStyles() {
 
       .dashboard-lower-row {
         grid-template-columns: minmax(220px, 1fr) minmax(430px, 2.2fr);
-        gap: 24px;
+        gap: 45px;
         align-items: start;
         margin-top: 40px;
         min-height: 0;
