@@ -156,7 +156,10 @@ export default function PollutionEventsPanel() {
               border: `1px solid ${C.roseBorder}`, background: C.roseAlpha, color: C.rose,
             }}>重試</button>
           </Message>
-        ) : !data || data.events.length === 0 ? (
+        ) : !data ? (
+          // 第一次載入還沒有舊資料可以保留，顯示載入中
+          <Message>{loading ? '載入中…' : '沒有符合條件的事件'}</Message>
+        ) : data.events.length === 0 ? (
           <Message>沒有符合條件的事件</Message>
         ) : (
           <div style={{ maxHeight: 460, overflow: 'auto', opacity: loading ? 0.45 : 1, transition: 'opacity 0.15s' }}>
@@ -357,6 +360,7 @@ function YearPicker({ value, options, onChange }: {
             border: `1px solid ${C.roseBorder}`,
             boxShadow: '0 8px 28px rgba(30,58,95,0.14)',
             display: 'flex', flexDirection: 'column', gap: 2,
+            maxHeight: 280, overflowY: 'auto',   // 2008–2026 共 19 年，清單太長時可捲動
           }}
         >
           {[null, ...options].map((y) => {
