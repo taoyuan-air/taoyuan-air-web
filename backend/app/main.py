@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -5,7 +7,18 @@ from fastapi.middleware.gzip import GZipMiddleware
 from .config import settings
 from .routers import auth, exam_point, explorer, naqo, teds_point, user, uav, wind_lidar, moe, cwa, iop, mpl, pollution_events, station_timeseries
 
-app = FastAPI(title="Taoyuan Air Auth API", version="1.0.0")
+from .services.gov_cache import gov_cache
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # 環境部 / 氣象署 API 每小時預先快取（背景執行）
+    gov_cache.start()
+    yield
+    await gov_cache.stop()
+
+
+app = FastAPI(title="Taoyuan Air Auth API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(

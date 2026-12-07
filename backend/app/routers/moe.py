@@ -8,8 +8,7 @@ GET /api/moe
 
 import logging
 import math
-import time
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional
 from urllib.parse import quote, urlencode
 
 import httpx
@@ -22,15 +21,11 @@ from ..core.ssl_utils import make_gov_ssl_context
 router = APIRouter(tags=["moe"])
 logger = logging.getLogger(__name__)
 
-TTL_SECONDS = 60 * 60  # 快取 1 小時
 MOE_URL = "https://data.moenv.gov.tw/api/v2/aqx_p_432"
 MOE_COUNTY = "桃園市"
 # 桃園市環境部一般測站（用於 fallback 與判斷「是否拿齊」）
 MOE_TARGET_STATIONS = ["中壢", "桃園", "大園", "觀音", "平鎮", "龍潭"]
 HTTP_TIMEOUT = 15.0
-
-_cache: Optional[Tuple[dict, float]] = None
-
 
 def _num(val: Any) -> float:
     """模仿 JS 的 Number(x) || 0；整數就回傳 int，輸出跟原本一樣是 12 而不是 12.0"""
@@ -121,18 +116,15 @@ async def fetch_moe_stations(key: Optional[str]) -> List[dict]:
 
 @router.get("/moe")
 async def get_moe():
-    global _cache
-    now = time.time()
-    if _cache and now - _cache[1] < TTL_SECONDS:
-        return JSONResponse(_cache[0], headers={"X-Cache": "HIT"})
+    """資料來自每小時預先抓好的快取（services/gov_cache.py），抓不到時沿用上一次成功的資料"""
+    from ..services.gov_cache import gov_cache
 
-    key = settings.MOE_API_KEY
-    data = await fetch_moe_stations(key)
-    response = {"data": data, "isFallback": not key or len(data) == 0}
-
-    # 六站全部拿齊才存快取；部分失敗時下次請求會重試
-    names = {d["sitename"] for d in data}
-    if key and all(s in names for s in MOE_TARGET_STATIONS):
-        _cache = (response, now)
-
-    return JSONResponse(response, headers={"X-Cache": "MISS"})
+    entry = await gov_cache.get_moe()
+    data = entry.get("data") or []
+    response = {
+        "data": data,
+        "isFallback": not settings.MOE_API_KEY or len(data) == 0,
+        "cachedAt": entry.get("cachedAt"),
+        "dataTime": entry.get("dataTime"),
+    }
+    return JSONResponse(response, headers={"X-Cache": entry.get("status", "MISS")})

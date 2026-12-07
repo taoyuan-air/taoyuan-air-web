@@ -11,6 +11,7 @@ import type { CwaWeatherBundle } from '@shared/api/cwa';
 import { AQI_LEVELS, POLLUTANT_BREAKPOINTS } from '@shared/constants/airHealth';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import { API_BASE } from '@/lib/apiBase';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import StationTimeseriesModal, { type TimeseriesTarget } from '@/components/explorer/StationTimeseriesModal';
 
 /* ─── Design tokens ─────────────────────────────────────────── */
@@ -147,6 +148,7 @@ interface WeatherRow {
 /* ─── API response shapes ────────────────────────────────────── */
 interface MoeApiResponse  { data: MoeStationData[]; isFallback: boolean; }
 interface CwaApiResponse  { data: CwaWeatherBundle; isFallback: boolean; }
+interface CwaAllApiResponse { data: Record<string, CwaApiResponse>; isFallback: boolean; cachedAt?: string; dataTime?: string; }
 
 interface NaqoCard {
   id: string; station: string; region: string; source: string;
@@ -436,7 +438,6 @@ const SOURCE_REGION_OPTIONS: Record<string, string[]> = {
   中大空品站:        [DEFAULT_REGION, '中壢區'],
 };
 
-const CWA_REGION_OPTIONS = SOURCE_REGION_OPTIONS['氣象署'].slice(1);
 
 function Dropdown({ id, value, options, onSelect, openId, setOpenId }: {
   id: string; value: string; options: string[];
@@ -667,8 +668,22 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
+function LoadingState({ message }: { message: string }) {
+  return (
+    <div style={{
+      backgroundColor: 'rgba(255,255,255,0.60)',
+      border: `1px solid ${C.glassBorder}`,
+      borderRadius: 16, boxShadow: C.glassShadow,
+      padding: '48px 24px', marginBottom: 32,
+      display: 'flex', justifyContent: 'center',
+    }}>
+      <LoadingSpinner size={22} label={message} labelColor={C.muted} />
+    </div>
+  );
+}
+
 /* ─── Notice banner ──────────────────────────────────────────── */
-function Banner({ text, kind = 'info' }: { text: string; kind?: 'info' | 'warn' }) {
+function Banner({ text, kind = 'info', loading = false }: { text: string; kind?: 'info' | 'warn'; loading?: boolean }) {
   const color  = kind === 'warn' ? C.amber   : C.primary;
   const alpha  = kind === 'warn' ? C.amberAlpha  : C.primaryAlpha;
   const border = kind === 'warn' ? C.amberBorder : C.primaryBorder;
@@ -678,7 +693,7 @@ function Banner({ text, kind = 'info' }: { text: string; kind?: 'info' | 'warn' 
       backgroundColor: alpha, border: `1px solid ${border}`,
       color, fontSize: 13, fontWeight: 600,
     }}>
-      {text}
+      {loading ? <LoadingSpinner size={14} label={text} labelColor={color} /> : text}
     </div>
   );
 }
@@ -750,32 +765,24 @@ export default function ExplorerPage() {
     return () => ctrl.abort();
   }, []);
 
-  /* CWA — fan-out per district */
+  /* CWA — 後端每小時預先快取，一次拿齊全部行政區（地區篩選在下方 useMemo 處理） */
   useEffect(() => {
     const ctrl = new AbortController();
-    const districts = selectedRegion === DEFAULT_REGION ? CWA_REGION_OPTIONS : [selectedRegion];
-
-    setCwaLoading(true);
-    Promise.all(
-      districts.map(async district => {
-        const r = await fetch(`${API_BASE}/cwa?district=${encodeURIComponent(district)}`, { signal: ctrl.signal });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return { district, payload: await r.json() as CwaApiResponse };
-      })
-    )
-      .then(results => {
-        if (ctrl.signal.aborted) return;
+    fetch(`${API_BASE}/cwa/all`, { signal: ctrl.signal })
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<CwaAllApiResponse>; })
+      .then(r => {
         const next = new Map<string, { bundle: CwaWeatherBundle & { isFallback?: boolean }; region: string }>();
-        results.forEach(({ district, payload }) => {
+        Object.entries(r.data ?? {}).forEach(([district, payload]) => {
           next.set(district, { bundle: { ...payload.data, isFallback: payload.isFallback }, region: district });
         });
         setCwaMap(next);
-        if (results.some(r => r.payload.isFallback)) setCwaError('氣象署部分測站無資料，已略過。');
+        if (next.size === 0) setCwaError('氣象署目前無法取得資料。');
+        else if ([...next.values()].some(v => v.bundle.isFallback)) setCwaError('氣象署部分測站無資料，已略過。');
       })
       .catch(e => { if (e.name !== 'AbortError') setCwaError('氣象署資料載入失敗。'); })
       .finally(() => { if (!ctrl.signal.aborted) setCwaLoading(false); });
     return () => ctrl.abort();
-  }, [selectedRegion]);
+  }, []);
 
   /* TYDEP latest (48hr fallback) */
   useEffect(() => {
@@ -854,6 +861,7 @@ export default function ExplorerPage() {
 
 
   const isSplitView = selectedSource === DEFAULT_SOURCE;
+  const airLoading = moeLoading || naqoLoading || tydepLoading;
 
   /* ── Render ── */
   return (
@@ -929,7 +937,7 @@ export default function ExplorerPage() {
           </div>
 
           {/* ── Banners ── */}
-          {loadingParts.length > 0 && <Banner text={`正在載入 ${loadingParts.join('、')} 資料…`} />}
+          {loadingParts.length > 0 && <Banner loading text={`正在載入 ${loadingParts.join('、')} 資料…`} />}
           {moeError   && <Banner text={moeError}    kind="warn" />}
           {cwaError   && <Banner text={cwaError}    kind="warn" />}
           {naqoError  && <Banner text={naqoError}   kind="warn" />}
@@ -944,11 +952,11 @@ export default function ExplorerPage() {
             <>
               {airRows.length > 0
                 ? <AirTable rows={airRows} title="空氣品質觀測" onSelect={openAirTimeseries} />
-                : <EmptyState message="目前無空氣品質資料" />
+                : airLoading ? <LoadingState message="空氣品質資料載入中…" /> : <EmptyState message="目前無空氣品質資料" />
               }
               {weatherRows.length > 0
                 ? <WeatherTable rows={weatherRows} title="氣象觀測" onSelect={openWeatherTimeseries} />
-                : <EmptyState message="目前無氣象觀測資料" />
+                : cwaLoading ? <LoadingState message="氣象資料載入中…" /> : <EmptyState message="目前無氣象觀測資料" />
               }
             </>
           ) : (
@@ -956,11 +964,11 @@ export default function ExplorerPage() {
             selectedSource === '氣象署' ? (
               weatherRows.length > 0
                 ? <WeatherTable rows={weatherRows} onSelect={openWeatherTimeseries} />
-                : <EmptyState message="目前無氣象觀測資料" />
+                : cwaLoading ? <LoadingState message="氣象資料載入中…" /> : <EmptyState message="目前無氣象觀測資料" />
             ) : (
               airRows.length > 0
                 ? <AirTable rows={airRows} onSelect={openAirTimeseries} />
-                : <EmptyState message="目前無空氣品質資料" />
+                : airLoading ? <LoadingState message="空氣品質資料載入中…" /> : <EmptyState message="目前無空氣品質資料" />
             )
           )}
 

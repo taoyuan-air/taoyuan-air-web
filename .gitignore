@@ -102,6 +102,9 @@ data/raw/teds-stations/*
 *.sql.backup
 *.dump
 
+# 環境部 / 氣象署 API 每小時快取（services/gov_cache.py）
+backend/api_cache/
+
 # plot_cache — windLidar / miniMPL heatmap disk cache
 backend/plot_cache/**/*.json.gz
 backend/plot_cache/**/*.tmp

@@ -19,6 +19,7 @@ import {
 import TaoyuanSVGMap from '@/components/map/TaoyuanSVGMap';
 import type { WeatherOverlay } from '@/components/map/TaoyuanSVGMap';
 import { API_BASE } from '@/lib/apiBase';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 
 const fetchMoeStations = (): Promise<MoeStationData[]> =>
   fetch(`${API_BASE}/moe`)
@@ -1465,6 +1466,7 @@ function DashboardStyles() {
 export default function DashboardPage() {
   const [district, setDistrict] = useState('中壢區');
   const [allStations, setAllStations] = useState<MoeStationData[]>([]);
+  const [moeLoading, setMoeLoading] = useState(true);
   const [currentWeather, setCurrentWeather] = useState<CurrentWeatherData | null>(null);
   const [forecast, setForecast] = useState<ForecastDay[] | null>(null);
   const [past1hrRain, setPast1hrRain] = useState<string | null>(null);
@@ -1490,7 +1492,8 @@ export default function DashboardPage() {
         console.log('[MOE] stations 數量:', data.length, data);
         setAllStations(data);
       })
-      .catch(console.error);
+      .catch(console.error)
+      .finally(() => setMoeLoading(false));
   }, []);
 
   useEffect(() => {
@@ -1562,6 +1565,11 @@ export default function DashboardPage() {
             <TaoyuanSVGMap selectedDistrict={district} onSelectDistrict={setDistrict} weather={weatherOverlay} />
           </div>
           <div className="map-bottom-row">
+            {!weatherOverlay && weatherLoading && (
+              <div className="map-weather-mini">
+                <LoadingSpinner size={14} label="天氣載入中" />
+              </div>
+            )}
             {weatherOverlay && (
               <div className="map-weather-mini">
                 <div className="map-weather-mini-icon">{weatherOverlay.weatherIcon}</div>
@@ -1606,7 +1614,7 @@ export default function DashboardPage() {
                     </div>
                   ) : (
                     <div className="aqi-block" style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600, padding: '24px 0', textAlign: 'center' }}>
-                      目前無資料
+                      {moeLoading ? <LoadingSpinner size={22} label="載入中…" /> : '目前無資料'}
                     </div>
                   )}
                 </div>
