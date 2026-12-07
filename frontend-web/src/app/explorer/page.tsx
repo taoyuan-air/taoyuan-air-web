@@ -698,25 +698,18 @@ function Banner({ text, kind = 'info', loading = false }: { text: string; kind?:
   );
 }
 
-/* ─── 全部測站資料下載 ───────────────────────────────────────── */
-const EXPORT_OPTIONS = [
-  { hours: 24, label: '過去 24 小時' },
-  { hours: 48, label: '過去 48 小時' },
-  { hours: 168, label: '過去 7 天' },
-];
-
+/* ─── 全部測站資料下載（過去 24 小時，CSV） ─────────────────── */
 function ExportControl() {
-  const [hours, setHours] = useState(24);
   const [busy, setBusy] = useState(false);
 
   const download = async () => {
     setBusy(true);
     try {
-      const res = await fetch(`${API_BASE}/explorer/export?hours=${hours}`);
+      const res = await fetch(`${API_BASE}/explorer/export?hours=24`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1]
-        ?? `taoyuan_air_${hours}h.csv`;
+        ?? 'taoyuan_air_24h.csv';
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -730,22 +723,17 @@ function ExportControl() {
     }
   };
 
-  const box: React.CSSProperties = {
-    height: 38, borderRadius: 12, border: `1px solid ${C.primaryBorder}`,
-    fontSize: 13, fontWeight: 700, color: C.primary, backgroundColor: 'rgba(255,255,255,0.85)',
-  };
   return (
-    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-      <select aria-label="下載資料時間範圍" value={hours} onChange={e => setHours(Number(e.target.value))}
-        style={{ ...box, padding: '0 8px' }} disabled={busy}>
-        {EXPORT_OPTIONS.map(o => <option key={o.hours} value={o.hours}>{o.label}</option>)}
-      </select>
-      <button type="button" onClick={download} disabled={busy}
-        title="下載全部來源、全部測站的資料（CSV）"
-        style={{ ...box, padding: '0 14px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: busy ? 'wait' : 'pointer' }}>
-        {busy ? <LoadingSpinner size={14} label="準備中…" labelColor={C.primary} /> : <><Download size={14} /> 下載資料</>}
-      </button>
-    </span>
+    <button type="button" onClick={download} disabled={busy}
+      title="下載全部來源、全部測站過去 24 小時的資料（CSV）"
+      style={{
+        height: 38, padding: '0 14px', borderRadius: 12, border: `1px solid ${C.primaryBorder}`,
+        fontSize: 13, fontWeight: 700, color: C.primary, backgroundColor: 'rgba(255,255,255,0.85)',
+        display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap',
+        cursor: busy ? 'wait' : 'pointer',
+      }}>
+      {busy ? <LoadingSpinner size={14} label="準備中…" labelColor={C.primary} /> : <><Download size={14} /> 下載資料</>}
+    </button>
   );
 }
 
