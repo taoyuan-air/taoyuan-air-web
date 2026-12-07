@@ -184,7 +184,9 @@ async def _get_records(client: httpx.AsyncClient, dataset: str, params: Dict[str
 
 async def _fetch_obs_stations(client: httpx.AsyncClient, key: str) -> List[dict]:
     """O-A0001-001 桃園市全部測站的現在天氣"""
-    return (await _get_records(client, "O-A0001-001", {"CountyName": "桃園市"}, key)).get("Station") or []
+    stations = (await _get_records(client, "O-A0001-001", {"CountyName": "桃園市"}, key)).get("Station") or []
+    # 氣象署有時不套用 CountyName 條件、回傳全台測站，這裡自己再篩一次，避免行政區比對選到外縣市測站
+    return [s for s in stations if (s.get("GeoInfo") or {}).get("CountyName", "桃園市") == "桃園市"]
 
 
 async def _fetch_rain_stations(client: httpx.AsyncClient, key: str) -> List[dict]:

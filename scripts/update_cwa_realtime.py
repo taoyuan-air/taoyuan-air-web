@@ -87,7 +87,9 @@ def fetch_stations(api_key: str) -> list[dict]:
     req = urllib.request.Request(f'{CWA_URL}?{qs}', headers={'Accept': 'application/json'})
     with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT, context=gov_ssl_context()) as res:
         body = json.load(res)
-    return (body.get('records') or {}).get('Station') or []
+    stations = (body.get('records') or {}).get('Station') or []
+    # 氣象署有時不套用 CountyName 條件、回傳全台測站，這裡自己再篩一次
+    return [s for s in stations if (s.get('GeoInfo') or {}).get('CountyName', '桃園市') == '桃園市']
 
 
 def station_id_of(st: dict) -> Optional[str]:
