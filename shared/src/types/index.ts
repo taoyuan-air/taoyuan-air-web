@@ -128,6 +128,8 @@ export interface CurrentWeatherData {
   windSpeed: string;
   dailyHigh: string;
   dailyLow: string;
+  /** 測站觀測時間（CWA ObsTime.DateTime，ISO 含 +08:00） */
+  obsTime?: string;
 }
 
 export interface ForecastDay {

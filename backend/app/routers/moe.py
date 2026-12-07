@@ -6,7 +6,6 @@ GET /api/moe
 回傳格式與原本前端 API 相同：{ "data": MoeStationData[], "isFallback": bool }
 """
 
-import asyncio
 import logging
 import math
 import time
@@ -25,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 TTL_SECONDS = 60 * 60  # 快取 1 小時
 MOE_URL = "https://data.moenv.gov.tw/api/v2/aqx_p_432"
+MOE_COUNTY = "桃園市"
+# 桃園市環境部一般測站（用於 fallback 與判斷「是否拿齊」）
 MOE_TARGET_STATIONS = ["中壢", "桃園", "大園", "觀音", "平鎮", "龍潭"]
 HTTP_TIMEOUT = 15.0
 
@@ -70,14 +71,14 @@ def parse_moe_records(records: List[dict]) -> List[dict]:
     ]
 
 
-def _build_url(station: str, key: str) -> str:
-    params = urlencode({"format": "json", "offset": "0", "limit": "10", "api_key": key})
+def _build_url(field: str, value: str, key: str, limit: int = 10) -> str:
+    params = urlencode({"format": "json", "offset": "0", "limit": str(limit), "api_key": key})
     # filters 的逗號要保持原樣，MOE API 不接受 %2C
-    return f"{MOE_URL}?{params}&filters=SiteName,EQ,{quote(station)}"
+    return f"{MOE_URL}?{params}&filters={field},EQ,{quote(value)}"
 
 
-async def _fetch_station(client: httpx.AsyncClient, station: str, key: str) -> List[dict]:
-    res = await client.get(_build_url(station, key))
+async def _fetch(client: httpx.AsyncClient, url: str) -> List[dict]:
+    res = await client.get(url)
     if res.status_code != 200:
         raise RuntimeError(f"MOE API 錯誤 {res.status_code}")
     try:
@@ -97,20 +98,25 @@ async def fetch_moe_stations(key: Optional[str]) -> List[dict]:
         return []
 
     async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, verify=make_gov_ssl_context()) as client:
-        results = await asyncio.gather(
-            *(_fetch_station(client, s, key) for s in MOE_TARGET_STATIONS),
-            return_exceptions=True,
-        )
-
-    all_records: List[dict] = []
-    for station, result in zip(MOE_TARGET_STATIONS, results):
-        if isinstance(result, Exception):
+        # 1) 一次用縣市撈全部桃園測站（原本 6 站同時打，容易被限流導致只回部分測站）
+        records: List[dict] = []
+        try:
+            records = await _fetch(client, _build_url("County", MOE_COUNTY, key, limit=100))
+        except Exception as err:  # noqa: BLE001
             # 只記錄錯誤類型，避免把含金鑰的網址寫進 log
-            logger.warning("[MOE] 站點 %s 失敗: %s", station, type(result).__name__)
-            continue
-        all_records.extend(result)
+            logger.warning("[MOE] 縣市查詢失敗: %s", type(err).__name__)
 
-    return parse_moe_records(all_records)
+        # 2) 縣市查詢缺站時，逐站「依序」補抓（不併發，避免再被限流）
+        got = {r.get("sitename") for r in records}
+        for station in MOE_TARGET_STATIONS:
+            if station in got:
+                continue
+            try:
+                records.extend(await _fetch(client, _build_url("SiteName", station, key)))
+            except Exception as err:  # noqa: BLE001
+                logger.warning("[MOE] 站點 %s 失敗: %s", station, type(err).__name__)
+
+    return parse_moe_records(records)
 
 
 @router.get("/moe")
@@ -125,7 +131,8 @@ async def get_moe():
     response = {"data": data, "isFallback": not key or len(data) == 0}
 
     # 六站全部拿齊才存快取；部分失敗時下次請求會重試
-    if key and len(data) == len(MOE_TARGET_STATIONS):
+    names = {d["sitename"] for d in data}
+    if key and all(s in names for s in MOE_TARGET_STATIONS):
         _cache = (response, now)
 
     return JSONResponse(response, headers={"X-Cache": "MISS"})

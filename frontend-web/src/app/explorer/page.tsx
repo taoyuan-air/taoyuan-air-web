@@ -182,23 +182,28 @@ const MOE_REGION_MAP: Record<string, string> = {
   龍潭: '龍潭區', 大園: '大園區', 觀音: '觀音區',
 };
 
-function buildAirRowsFromMoe(stations: MoeStationData[]): AirRow[] {
-  const latest = Array.from(
-    new Map(stations.map(s => [s.sitename, s])).values()
-  ).filter(s => s.sitename in MOE_REGION_MAP);
+const TIME_FMT = new Intl.DateTimeFormat('zh-TW', {
+  timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric',
+  hour: '2-digit', minute: '2-digit', hour12: false,
+});
 
-  return latest.map(s => ({
+/** 'YYYY-MM-DD HH:mm:ss' 或 ISO 字串 → 「12/7 18:00」；解析失敗回傳原字串 */
+function formatObsTime(raw: string | null | undefined, fallback = '—'): string {
+  if (!raw) return fallback;
+  const d = new Date(raw.includes('T') ? raw : raw.replace(' ', 'T') + '+08:00');
+  if (isNaN(d.getTime())) return raw;
+  return TIME_FMT.format(d);
+}
+
+function buildAirRowsFromMoe(stations: MoeStationData[]): AirRow[] {
+  // 後端已依 sitename 去重；這裡不再用 MOE_REGION_MAP 過濾，避免新測站被丟掉
+  return stations.map(s => ({
     id: `moe-${s.sitename}`,
     stationName: `${s.sitename}`,
     stationUrl: MOE_STATION_URL_MAP[s.sitename],
     source: '環境部',
     region: MOE_REGION_MAP[s.sitename] ?? `${s.sitename}區`,
-    time: (() => {
-      if (!s.datacreationdate) return '最新資料';
-      const d = new Date(s.datacreationdate.replace(' ', 'T'));
-      if (isNaN(d.getTime())) return s.datacreationdate;
-      return new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
-    })(),
+    time: formatObsTime(s.datacreationdate, '最新資料'),
     aqi:  s.aqi  || null,
     pm25: s.pm25 || null,
     pm10: s.pm10 || null,
@@ -275,7 +280,7 @@ function buildWeatherRowsFromCwa(
       stationUrl,
       source: '氣象署',
       region,
-      time: '目前觀測',
+      time: formatObsTime(bundle.current.obsTime, '目前觀測'),
       temperature: parseFloat(bundle.current.temperature) || null,
       weather: bundle.current.weather,
       windSpeed: parseFloat(bundle.current.windSpeed) || null,

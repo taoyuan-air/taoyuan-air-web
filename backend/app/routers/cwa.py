@@ -210,6 +210,7 @@ async def _fetch_current_weather(
         low = ((daily.get("DailyLow") or {}).get("TemperatureInfo") or {}).get("AirTemperature")
 
         station_id = _get_station_id(st)
+        obs_time = (st.get("ObsTime") or {}).get("DateTime")
         meta = CWA_STATION_META.get(station_id or "") or {}
         weather = obs.get("Weather")
 
@@ -224,6 +225,7 @@ async def _fetch_current_weather(
             "windSpeed": parse_num(obs.get("WindSpeed"), MOCK_CURRENT_WEATHER["windSpeed"]),
             "dailyHigh": parse_num(high, MOCK_CURRENT_WEATHER["dailyHigh"], True),
             "dailyLow": parse_num(low, MOCK_CURRENT_WEATHER["dailyLow"], True),
+            "obsTime": obs_time,
         }
         return data, False
     except Exception as err:  # noqa: BLE001
