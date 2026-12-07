@@ -19,7 +19,8 @@ GET /api/explorer/timeseries?source=氣象署&station=中壢區      (station �
 - 環境部       過去：環境部開放資料 AQI 歷史資料（MOE_HISTORY_DATASET），即時呼叫 API
 - 桃園市環保局 過去：tydep_hourly_data（每小時匯入）
 - 中大空品站   過去：NAQO Supabase，整點平均
-- 氣象署       未來：F-D0047-005 鄉鎮逐 3 小時預報；過去：cwa_hourly_data（若資料庫有近期資料）
+- 氣象署       未來：F-D0047-005 鄉鎮逐 3 小時預報；過去：cwa_hourly_data
+               （scripts/update_cwa_realtime.py 每小時存一筆 O-A0001-001 觀測）
 空品目前沒有官方「逐站、逐時」預報，所以空品只有過去。
 """
 
@@ -330,7 +331,7 @@ async def _cwa_future(district: str) -> Tuple[List[dict], List[str]]:
 
 
 async def _cwa_past(db: AsyncSession, district: str) -> Tuple[List[dict], List[str]]:
-    note = ["氣象署開放資料沒有逐時歷史觀測 API，過去 24 小時目前只能從資料庫取得（每月更新），尚無近期資料。"]
+    note = ["氣象署沒有逐時歷史觀測 API，過去資料由每小時排程累積；目前尚無近 24 小時資料。"]
     station_id = CWA_DISTRICT_STATION_MAP.get(district)
     if not station_id:
         return [], note
@@ -359,7 +360,11 @@ async def _cwa_past(db: AsyncSession, district: str) -> Tuple[List[dict], List[s
         if v is not None:
             buckets[_hour_key(row["monitor_date"])][key_map[row["observation_id"]]].append(v)
     rows = _rows_from_buckets(buckets)
-    return rows, ([] if rows else note)
+    if not rows:
+        return rows, note
+    if len(rows) < WINDOW_HOURS - 2:
+        return rows, [f"過去資料由每小時排程累積中，目前有 {len(rows)} 小時。"]
+    return rows, []
 
 
 # ─── Endpoint ────────────────────────────────────────────────────────

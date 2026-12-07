@@ -2,6 +2,7 @@
 # 每小時資料匯入：由 systemd timer（deploy/systemd/taoyuan-air-data-import.timer）呼叫，也可手動執行。
 #
 #   TYDEP 即時：匯入 data/raw/tydep-stations/realtime/ 裡由 watcher 搬進來的 CSV
+#   氣象署即時：呼叫氣象署 O-A0001-001 存一筆桃園各站觀測（累積測站列表的過去 24 小時）
 #
 # 風光達、無人機 2026/11 起只保留 IOP 期間（老師確認未來只傳 IOP 資料），不再每小時匯入；
 # 新檔上傳到 uploads/TYDEP/2026IOP{1,2}/ 對應資料夾後手動執行：
@@ -46,6 +47,7 @@ run_step() {
 }
 
 run_step "TYDEP 即時" "$PYTHON" scripts/update_tydep_realtime.py --dir "$TYDEP_REALTIME_DIR"
+run_step "氣象署即時" "$PYTHON" scripts/update_cwa_realtime.py
 
 if [ "${#failed[@]}" -gt 0 ]; then
   log "本次失敗：${failed[*]}"
