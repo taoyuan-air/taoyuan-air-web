@@ -507,7 +507,7 @@ function DashboardStyles() {
       }
 
       .dashboard-panel {
-        height: 76%;
+        height: auto;
         min-height: 0;
         min-width: 0;
         max-width: 100%;
