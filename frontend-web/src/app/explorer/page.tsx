@@ -11,6 +11,7 @@ import type { CwaWeatherBundle } from '@shared/api/cwa';
 import { AQI_LEVELS, POLLUTANT_BREAKPOINTS } from '@shared/constants/airHealth';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import { API_BASE } from '@/lib/apiBase';
+import StationTimeseriesModal, { type TimeseriesTarget } from '@/components/explorer/StationTimeseriesModal';
 
 /* ─── Design tokens ─────────────────────────────────────────── */
 const C = {
@@ -491,7 +492,7 @@ function Dropdown({ id, value, options, onSelect, openId, setOpenId }: {
 /* ─── Air quality table ──────────────────────────────────────── */
 type AirSortKey = keyof AirRow;
 
-function AirTable({ rows, title }: { rows: AirRow[]; title?: string }) {
+function AirTable({ rows, title, onSelect }: { rows: AirRow[]; title?: string; onSelect?: (row: AirRow) => void }) {
   const { sortKey, sortDir, toggle } = useSortState<AirSortKey>('stationName');
   const sorted = useMemo(() => sortRows(rows, sortKey, sortDir), [rows, sortKey, sortDir]);
 
@@ -544,7 +545,12 @@ function AirTable({ rows, title }: { rows: AirRow[]; title?: string }) {
               <tr key={row.id} style={{
                 backgroundColor: i % 2 === 1 ? C.tableRowAlt : 'transparent',
                 transition: 'background-color 0.1s',
+                cursor: onSelect ? 'pointer' : undefined,
               }}
+                title={onSelect ? '點選查看 24 小時趨勢' : undefined}
+                tabIndex={onSelect ? 0 : undefined}
+                onClick={onSelect ? () => onSelect(row) : undefined}
+                onKeyDown={onSelect ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(row); } } : undefined}
                 onMouseEnter={e => (e.currentTarget.style.backgroundColor = C.tableRowHover)}
                 onMouseLeave={e => (e.currentTarget.style.backgroundColor = i % 2 === 1 ? C.tableRowAlt : 'transparent')}
               >
@@ -574,7 +580,7 @@ function AirTable({ rows, title }: { rows: AirRow[]; title?: string }) {
 /* ─── Weather table ──────────────────────────────────────────── */
 type WeatherSortKey = keyof WeatherRow;
 
-function WeatherTable({ rows, title }: { rows: WeatherRow[]; title?: string }) {
+function WeatherTable({ rows, title, onSelect }: { rows: WeatherRow[]; title?: string; onSelect?: (row: WeatherRow) => void }) {
   const { sortKey, sortDir, toggle } = useSortState<WeatherSortKey>('stationName');
   const sorted = useMemo(() => sortRows(rows, sortKey, sortDir), [rows, sortKey, sortDir]);
 
@@ -616,7 +622,12 @@ function WeatherTable({ rows, title }: { rows: WeatherRow[]; title?: string }) {
               <tr key={row.id} style={{
                 backgroundColor: i % 2 === 1 ? C.tableRowAlt : 'transparent',
                 transition: 'background-color 0.1s',
+                cursor: onSelect ? 'pointer' : undefined,
               }}
+                title={onSelect ? '點選查看 24 小時趨勢' : undefined}
+                tabIndex={onSelect ? 0 : undefined}
+                onClick={onSelect ? () => onSelect(row) : undefined}
+                onKeyDown={onSelect ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(row); } } : undefined}
                 onMouseEnter={e => (e.currentTarget.style.backgroundColor = C.tableRowHover)}
                 onMouseLeave={e => (e.currentTarget.style.backgroundColor = i % 2 === 1 ? C.tableRowAlt : 'transparent')}
               >
@@ -698,6 +709,15 @@ export default function ExplorerPage() {
   const [naqoError, setNaqoError]         = useState('');
   const [tydepError, setTydepError]       = useState('');
   const [tydepLatestAt, setTydepLatestAt] = useState<string | null>(null);
+  const [tsTarget, setTsTarget] = useState<TimeseriesTarget | null>(null);
+  const closeTimeseries = useCallback(() => setTsTarget(null), []);
+  const openAirTimeseries = useCallback((row: AirRow) => {
+    setTsTarget({ source: row.source, station: row.stationName, title: row.stationName });
+  }, []);
+  const openWeatherTimeseries = useCallback((row: WeatherRow) => {
+    // 氣象署以行政區查預報
+    setTsTarget({ source: row.source, station: row.region, title: `${row.stationName}（${row.region}）` });
+  }, []);
 
   const regionOptions = SOURCE_REGION_OPTIONS[selectedSource] ?? REGIONS;
 
@@ -917,16 +937,17 @@ export default function ExplorerPage() {
           {tydepLatestAt && tydepCards.length > 0 && (
             <Banner text={`環保局資料截至 ${tydepLatestAt}（尚無即時傳輸，顯示歷史最新值）`} kind="info" />
           )}
+          <div style={{ fontSize: 12, color: C.hint, margin: '4px 0 12px' }}>點選任一測站，可查看 24 小時趨勢圖並下載資料。</div>
           {/* ── Tables ── */}
           {isSplitView ? (
             /* 全部來源：上下分兩張表 */
             <>
               {airRows.length > 0
-                ? <AirTable rows={airRows} title="空氣品質觀測" />
+                ? <AirTable rows={airRows} title="空氣品質觀測" onSelect={openAirTimeseries} />
                 : <EmptyState message="目前無空氣品質資料" />
               }
               {weatherRows.length > 0
-                ? <WeatherTable rows={weatherRows} title="氣象觀測" />
+                ? <WeatherTable rows={weatherRows} title="氣象觀測" onSelect={openWeatherTimeseries} />
                 : <EmptyState message="目前無氣象觀測資料" />
               }
             </>
@@ -934,17 +955,18 @@ export default function ExplorerPage() {
             /* 單一來源 */
             selectedSource === '氣象署' ? (
               weatherRows.length > 0
-                ? <WeatherTable rows={weatherRows} />
+                ? <WeatherTable rows={weatherRows} onSelect={openWeatherTimeseries} />
                 : <EmptyState message="目前無氣象觀測資料" />
             ) : (
               airRows.length > 0
-                ? <AirTable rows={airRows} />
+                ? <AirTable rows={airRows} onSelect={openAirTimeseries} />
                 : <EmptyState message="目前無空氣品質資料" />
             )
           )}
 
         </div>
       </div>
+      {tsTarget && <StationTimeseriesModal target={tsTarget} onClose={closeTimeseries} />}
     </AuthGuard>
   );
 }
