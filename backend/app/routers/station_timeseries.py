@@ -138,14 +138,14 @@ def _rows_from_buckets(buckets: Dict[str, Dict[str, List[float]]]) -> List[dict]
 
 # ─── 環境部：過去 24 小時（開放資料 API） ─────────────────────────────
 
-async def _moe_past(station: str) -> Tuple[List[dict], List[str]]:
+async def _moe_past(station: str, hours: int = WINDOW_HOURS) -> Tuple[List[dict], List[str]]:
     key = settings.MOE_API_KEY
     if not key:
         return [], ["環境部 API 金鑰未設定，無法取得過去 24 小時資料。"]
 
-    since = (datetime.now(TZ) - timedelta(hours=WINDOW_HOURS + 1)).strftime("%Y-%m-%d %H:%M:%S")
+    since = (datetime.now(TZ) - timedelta(hours=hours + 1)).strftime("%Y-%m-%d %H:%M:%S")
     params = urlencode({
-        "format": "json", "offset": "0", "limit": "60",
+        "format": "json", "offset": "0", "limit": str(hours + 36),
         "sort": "datacreationdate desc", "api_key": key,
     })
     # filters 的逗號要保持原樣，MOE API 不接受 %2C；多個條件用 | 串接
@@ -176,7 +176,7 @@ async def _moe_past(station: str) -> Tuple[List[dict], List[str]]:
     if failed:
         return [], ["環境部歷史資料 API 暫時無法取得。"]
 
-    cutoff = datetime.now(TZ).replace(tzinfo=None) - timedelta(hours=WINDOW_HOURS)
+    cutoff = datetime.now(TZ).replace(tzinfo=None) - timedelta(hours=hours)
     by_hour: Dict[str, dict] = {}
     for r in records:
         if (r.get("sitename") or "") != station:
@@ -243,7 +243,7 @@ async def _tydep_past(db: AsyncSession, station: str) -> Tuple[List[dict], List[
 
 # ─── 中大空品站：過去 24 小時（Supabase，整點平均） ──────────────────
 
-async def _naqo_past() -> Tuple[List[dict], List[str]]:
+async def _naqo_past(hours: int = WINDOW_HOURS) -> Tuple[List[dict], List[str]]:
     try:
         rows = await fetch_supabase_rows({
             "select": "*",
@@ -262,7 +262,7 @@ async def _naqo_past() -> Tuple[List[dict], List[str]]:
         return [], ["中大空品站沒有資料。"]
 
     latest = max(dt for dt, _ in parsed)
-    cutoff = latest - timedelta(hours=WINDOW_HOURS)
+    cutoff = latest - timedelta(hours=hours)
     buckets: Dict[str, Dict[str, List[float]]] = defaultdict(lambda: defaultdict(list))
     for dt, r in parsed:
         if dt <= cutoff:
@@ -421,3 +421,128 @@ async def get_station_timeseries(
     if past or future:
         _cache[cache_key] = (response, time.time())
     return response
+
+
+# ─── 全部測站資料匯出（CSV，供分析用） ───────────────────────────────
+
+EXPORT_HEADER = ["來源", "測站", "行政區", "時間", "測項", "數值", "單位", "資料品質", "原始值"]
+AIR_UNITS = {p["key"]: p["unit"] for p in AIR_PARAMS}
+AIR_LABELS = {p["key"]: p["label"] for p in AIR_PARAMS}
+MOE_DISTRICT = {"桃園": "桃園區", "中壢": "中壢區", "平鎮": "平鎮區", "龍潭": "龍潭區", "大園": "大園區", "觀音": "觀音區"}
+
+
+async def _export_tydep(db: AsyncSession, hours: int) -> List[list]:
+    # 以資料庫最新時間往前推（環保局即時資料可能延遲），保留全部測項與資料品質
+    query = text(
+        """
+        SELECT s.station_name, s.district, h.monitor_date, h.parameter_eng_name,
+               h.concentration_numeric, h.unit, h.data_quality, h.concentration
+        FROM tydep_hourly_data h
+        JOIN tydep_stations s ON s.station_id = h.station_id
+        WHERE h.monitor_date > (SELECT MAX(monitor_date) FROM tydep_hourly_data)
+                               - (:hours * INTERVAL '1 hour')
+        ORDER BY s.station_name, h.monitor_date, h.parameter_eng_name
+        """
+    )
+    result = await db.execute(query, {"hours": hours})
+    return [
+        ["桃園市環保局", r["station_name"], r["district"] or "", r["monitor_date"].strftime("%Y-%m-%d %H:%M"),
+         r["parameter_eng_name"], _num(r["concentration_numeric"]) if r["data_quality"] == "good" else "",
+         r["unit"] or "", r["data_quality"] or "", r["concentration"] or ""]
+        for r in result.mappings().all()
+    ]
+
+
+async def _export_cwa(db: AsyncSession, hours: int) -> List[list]:
+    query = text(
+        """
+        SELECT s.station_name, s.address, h.monitor_date, o.observation_name, h.observation_id,
+               h.concentration_numeric, o.unit, h.data_quality, h.concentration
+        FROM cwa_hourly_data h
+        JOIN cwa_stations s ON s.station_id = h.station_id
+        JOIN cwa_observations o ON o.observation_id = h.observation_id
+        WHERE h.monitor_date >= :since
+        ORDER BY s.station_name, h.monitor_date, h.observation_id
+        """
+    )
+    since = datetime.now(TZ).replace(tzinfo=None) - timedelta(hours=hours)
+    result = await db.execute(query, {"since": since})
+    out = []
+    for r in result.mappings().all():
+        district = ""
+        addr = r["address"] or ""
+        if "市" in addr and "區" in addr:
+            district = addr[addr.index("市") + 1: addr.index("區") + 1]
+        out.append([
+            "氣象署", r["station_name"], district, r["monitor_date"].strftime("%Y-%m-%d %H:%M"),
+            f'{r["observation_name"]}({r["observation_id"]})',
+            _num(r["concentration_numeric"]) if r["data_quality"] == "good" else "",
+            r["unit"] or "", r["data_quality"] or "", r["concentration"] or "",
+        ])
+    return out
+
+
+def _wide_to_long(source: str, station: str, district: str, rows: List[dict]) -> List[list]:
+    out = []
+    for row in rows:
+        t = row["t"].replace("T", " ")
+        for key, label in AIR_LABELS.items():
+            v = row.get(key)
+            if v is None:
+                continue
+            out.append([source, station, district, t, label, v, AIR_UNITS[key], "good", ""])
+    return out
+
+
+@router.get("/export")
+async def export_all_stations(
+    hours: int = Query(default=24, ge=1, le=168),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    匯出全部來源、全部測站的過去 N 小時資料（長表格式 CSV，UTF-8 BOM，Excel 可直接開）。
+    - 環保局、氣象署：資料庫（含全部測項與資料品質）
+    - 環境部：開放資料 AQI 歷史 API（6 站）
+    - 中大空品站：NAQO Supabase 整點平均
+    """
+    import csv
+    import io
+
+    from fastapi.responses import Response
+
+    rows: List[list] = []
+    notes: List[str] = []
+
+    for label, fn in (("桃園市環保局", _export_tydep), ("氣象署", _export_cwa)):
+        try:
+            rows += await fn(db, hours)
+        except Exception as err:  # noqa: BLE001
+            logger.warning("[export] %s 失敗：%s", label, type(err).__name__)
+            await db.rollback()
+            notes.append(f"{label}資料庫讀取失敗")
+
+    for station, district in MOE_DISTRICT.items():
+        past, n = await _moe_past(station, hours)
+        rows += _wide_to_long("環境部", station, district, past)
+        if not past:
+            notes.append(f"環境部{station}：{'；'.join(n) or '無資料'}")
+
+    naqo, n = await _naqo_past(hours)
+    rows += _wide_to_long("中大空品站", "NAQO 中大空品站", "中壢區", naqo)
+    if not naqo:
+        notes.append(f"中大空品站：{'；'.join(n) or '無資料'}")
+
+    buf = io.StringIO()
+    buf.write("﻿")
+    w = csv.writer(buf)
+    w.writerow(EXPORT_HEADER)
+    w.writerows(rows)
+    for note in notes:  # 缺漏說明放在最後，分析時可依「來源」欄過濾掉
+        w.writerow(["#說明", note, "", "", "", "", "", "", ""])
+
+    stamp = datetime.now(TZ).strftime("%Y%m%d%H")
+    return Response(
+        content=buf.getvalue().encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="taoyuan_air_{hours}h_{stamp}.csv"'},
+    )

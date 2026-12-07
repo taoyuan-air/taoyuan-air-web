@@ -4,7 +4,7 @@ import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   Activity, ChevronDown, ChevronUp, ChevronsUpDown,
   Cloud, Database, Droplets,
-  Search, Shield, Thermometer, Wind, X,
+  Download, Search, Shield, Thermometer, Wind, X,
 } from 'lucide-react';
 import type { MoeStationData } from '@shared/api/moe';
 import type { CwaWeatherBundle } from '@shared/api/cwa';
@@ -698,6 +698,57 @@ function Banner({ text, kind = 'info', loading = false }: { text: string; kind?:
   );
 }
 
+/* ─── 全部測站資料下載 ───────────────────────────────────────── */
+const EXPORT_OPTIONS = [
+  { hours: 24, label: '過去 24 小時' },
+  { hours: 48, label: '過去 48 小時' },
+  { hours: 168, label: '過去 7 天' },
+];
+
+function ExportControl() {
+  const [hours, setHours] = useState(24);
+  const [busy, setBusy] = useState(false);
+
+  const download = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch(`${API_BASE}/explorer/export?hours=${hours}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1]
+        ?? `taoyuan_air_${hours}h.csv`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      window.alert('下載失敗，請稍後再試。');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const box: React.CSSProperties = {
+    height: 38, borderRadius: 12, border: `1px solid ${C.primaryBorder}`,
+    fontSize: 13, fontWeight: 700, color: C.primary, backgroundColor: 'rgba(255,255,255,0.85)',
+  };
+  return (
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+      <select aria-label="下載資料時間範圍" value={hours} onChange={e => setHours(Number(e.target.value))}
+        style={{ ...box, padding: '0 8px' }} disabled={busy}>
+        {EXPORT_OPTIONS.map(o => <option key={o.hours} value={o.hours}>{o.label}</option>)}
+      </select>
+      <button type="button" onClick={download} disabled={busy}
+        title="下載全部來源、全部測站的資料（CSV）"
+        style={{ ...box, padding: '0 14px', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: busy ? 'wait' : 'pointer' }}>
+        {busy ? <LoadingSpinner size={14} label="準備中…" labelColor={C.primary} /> : <><Download size={14} /> 下載資料</>}
+      </button>
+    </span>
+  );
+}
+
 /* ─── Page ───────────────────────────────────────────────────── */
 export default function ExplorerPage() {
   const [searchText, setSearchText]       = useState('');
@@ -773,6 +824,7 @@ export default function ExplorerPage() {
       .then(r => {
         const next = new Map<string, { bundle: CwaWeatherBundle & { isFallback?: boolean }; region: string }>();
         Object.entries(r.data ?? {}).forEach(([district, payload]) => {
+          if (!payload?.data?.current) return; // 格式不對的行政區略過，不讓整頁壞掉
           next.set(district, { bundle: { ...payload.data, isFallback: payload.isFallback }, region: district });
         });
         setCwaMap(next);
@@ -934,6 +986,7 @@ export default function ExplorerPage() {
             <span style={{ marginLeft: 'auto', fontSize: 13, color: C.muted, fontWeight: 600 }}>
               共 {totalStations} 筆
             </span>
+            <ExportControl />
           </div>
 
           {/* ── Banners ── */}
