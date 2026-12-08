@@ -413,7 +413,7 @@ async def get_station_timeseries(
         else:
             past, n = await _naqo_past()
         notes += n
-        notes.append("環保局、環境部、中大空品站沒有官方的逐站逐時預報，只顯示過去 24 小時。")
+        notes.append("環保局、環境部、中大空品站目前沒有官方的逐站逐時預報，只顯示過去 24 小時。")
 
     # 只回傳實際有資料的測項
     present = {k for r in past + future for k in r if k != "t"}
@@ -545,13 +545,13 @@ async def export_all_stations(
             await db.rollback()
             notes.append(f"{label}資料庫讀取失敗")
 
-    # 環境部：gov_cache 只存「最新一小時」，過去 N 小時要用歷史 API；
+    # 環境部：gov_cache 只存「最新一小時」，過去 N 小時用歷史 API；
     # 結果快取 10 分鐘，連續下載不會重複打政府 API
     moe_latest = {r.get("sitename"): r for r in ((await gov_cache.get_moe()).get("data") or [])}
     for station, district in MOE_DISTRICT.items():
         past = await _moe_past_cached(station, hours)
         if not past and station in moe_latest:
-            # 歷史 API 失敗時，至少放最新一筆（gov_cache 的欄位名是 pm25，不是 pm2.5）
+            # 歷史 API 失敗時，至少放最新一筆
             r = moe_latest[station]
             dt = _parse_tw(r.get("datacreationdate"))
             if dt:
