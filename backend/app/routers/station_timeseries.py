@@ -40,8 +40,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
+from ..core.deps import get_current_user
 from ..core.ssl_utils import make_gov_ssl_context
 from ..database import get_db
+from ..models.user import User
 from ..services.naqo_client import (
     NaqoConfigError,
     _pollutant_raw_value,
@@ -374,6 +376,7 @@ async def get_station_timeseries(
     source: str = Query(..., max_length=20),
     station: str = Query(..., min_length=1, max_length=40),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     if source not in SOURCES:
         raise HTTPException(status_code=400, detail="未知的資料來源")
@@ -498,17 +501,20 @@ def _wide_to_long(source: str, station: str, district: str, rows: List[dict]) ->
 async def export_all_stations(
     hours: int = Query(default=24, ge=1, le=168),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     匯出全部來源、全部測站的過去 N 小時資料（長表格式 CSV，UTF-8 BOM，Excel 可直接開）。
     - 環保局、氣象署：資料庫（含全部測項與資料品質）
-    - 環境部：開放資料 AQI 歷史 API（6 站）
+    - 環境部：gov_cache 快取（6 站）
     - 中大空品站：NAQO Supabase 整點平均
     """
     import csv
     import io
 
     from fastapi.responses import Response
+
+    from ..services.gov_cache import gov_cache
 
     rows: List[list] = []
     notes: List[str] = []
@@ -521,11 +527,27 @@ async def export_all_stations(
             await db.rollback()
             notes.append(f"{label}資料庫讀取失敗")
 
-    for station, district in MOE_DISTRICT.items():
-        past, n = await _moe_past(station, hours)
-        rows += _wide_to_long("環境部", station, district, past)
-        if not past:
-            notes.append(f"環境部{station}：{'；'.join(n) or '無資料'}")
+    # 環境部改用 gov_cache，避免每次請求各打一次政府 API
+    moe_cache = await gov_cache.get_moe()
+    moe_records = moe_cache.get("data") or []
+    cutoff = datetime.now(TZ).replace(tzinfo=None) - timedelta(hours=hours)
+    for record in moe_records:
+        site = record.get("sitename")
+        if site not in MOE_DISTRICT:
+            continue
+        dt = _parse_tw(record.get("datacreationdate"))
+        if not dt or dt < cutoff:
+            continue
+        district = MOE_DISTRICT[site]
+        t = dt.strftime("%Y-%m-%d %H:%M")
+        for key, label_cn in AIR_LABELS.items():
+            api_key = key.upper().replace("25", "2.5")
+            v = _num(record.get(api_key.lower()))
+            if v is None:
+                continue
+            rows.append(["環境部", site, district, t, label_cn, v, AIR_UNITS[key], "good", ""])
+    if not any(r[0] == "環境部" for r in rows):
+        notes.append("環境部：gov_cache 無最近資料")
 
     naqo, n = await _naqo_past(hours)
     rows += _wide_to_long("中大空品站", "NAQO 中大空品站", "中壢區", naqo)
