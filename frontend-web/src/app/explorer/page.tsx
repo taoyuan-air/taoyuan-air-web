@@ -822,8 +822,12 @@ export default function ExplorerPage() {
     setTsTarget({ source: row.source, station: row.stationName, title: row.stationName });
   }, []);
   const openWeatherTimeseries = useCallback((row: WeatherRow) => {
-    // 氣象署以行政區查預報
-    setTsTarget({ source: row.source, station: row.region, title: `${row.stationName}（${row.region}）` });
+    // 氣象署以行政區查預報；環保局氣象站用站名查資料庫
+    if (row.source === '氣象署') {
+      setTsTarget({ source: row.source, station: row.region, title: `${row.stationName}（${row.region}）`, preferParam: 'temperature' });
+    } else {
+      setTsTarget({ source: row.source, station: row.stationName, title: row.stationName, preferParam: 'temperature' });
+    }
   }, []);
 
   const regionOptions = SOURCE_REGION_OPTIONS[selectedSource] ?? REGIONS;

@@ -28,6 +28,8 @@ export interface TimeseriesTarget {
   station: string;
   /** 標題顯示用 */
   title: string;
+  /** 預設顯示的測項（例如從氣象表格點進來先看溫度） */
+  preferParam?: string;
 }
 
 /** '2026-12-07T18:00' → '12/7 18:00' */
@@ -77,7 +79,10 @@ export default function StationTimeseriesModal({
   const data = loading ? undefined : result?.data;
   const error = loading ? undefined : result?.error;
   const params = data?.params ?? [];
-  const active = params.find(p => p.key === paramKey) ?? params.find(p => p.key === 'pm25') ?? params[0];
+  const active = params.find(p => p.key === paramKey)
+    ?? params.find(p => p.key === target.preferParam)
+    ?? params.find(p => p.key === 'pm25')
+    ?? params[0];
 
   const rows: Row[] = useMemo(() => {
     if (!data || !active) return [];

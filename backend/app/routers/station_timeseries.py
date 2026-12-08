@@ -87,6 +87,8 @@ WEATHER_PARAMS = [
 PARAM_KEY = {
     "PM2.5": "pm25", "PM25": "pm25", "PM10": "pm10", "O3": "o3",
     "NO2": "no2", "SO2": "so2", "CO": "co",
+    # 環保局氣象測項（「空品＋氣象」與純「氣象」站）
+    "AMB_TEMP": "temperature", "RH": "humidity", "WIND_SPEED": "windSpeed",
 }
 
 _cache: Dict[Tuple[str, str], Tuple[dict, float]] = {}
@@ -219,7 +221,8 @@ async def _tydep_past(db: AsyncSession, station: str) -> Tuple[List[dict], List[
         WHERE h.monitor_date > latest.max_date - INTERVAL '24 hours'
           AND h.data_quality = 'good'
           AND h.concentration_numeric IS NOT NULL
-          AND h.parameter_eng_name IN ('PM2.5', 'PM10', 'O3', 'NO2', 'SO2', 'CO')
+          AND h.parameter_eng_name IN ('PM2.5', 'PM10', 'O3', 'NO2', 'SO2', 'CO',
+                                       'AMB_TEMP', 'RH', 'WIND_SPEED')
         ORDER BY h.monitor_date
         """
     )
@@ -396,7 +399,8 @@ async def get_station_timeseries(
         future, n2 = await _cwa_future(station)
         notes += n1 + n2
     else:
-        params = AIR_PARAMS
+        # 環保局有「空品＋氣象」與純「氣象」站，空品與氣象測項都可能出現
+        params = AIR_PARAMS + WEATHER_PARAMS if source == "桃園市環保局" else AIR_PARAMS
         if source == "環境部":
             past, n = await _moe_past(station)
         elif source == "桃園市環保局":
@@ -409,7 +413,7 @@ async def get_station_timeseries(
         else:
             past, n = await _naqo_past()
         notes += n
-        notes.append("空品目前沒有官方的逐站逐時預報，只顯示過去 24 小時。")
+        notes.append("環保局、環境部、中大空品站沒有官方的逐站逐時預報，只顯示過去 24 小時。")
 
     # 只回傳實際有資料的測項
     present = {k for r in past + future for k in r if k != "t"}
@@ -427,6 +431,20 @@ async def get_station_timeseries(
 
 
 # ─── 全部測站資料匯出（CSV，供分析用） ───────────────────────────────
+
+_moe_export_cache: Dict[Tuple[str, int], Tuple[List[dict], float]] = {}
+
+
+async def _moe_past_cached(station: str, hours: int) -> List[dict]:
+    key = (station, hours)
+    hit = _moe_export_cache.get(key)
+    if hit and time.time() - hit[1] < TTL_SECONDS:
+        return hit[0]
+    rows, _ = await _moe_past(station, hours)
+    if rows:
+        _moe_export_cache[key] = (rows, time.time())
+    return rows
+
 
 EXPORT_HEADER = ["來源", "測站", "行政區", "時間", "測項", "數值", "單位", "資料品質", "原始值"]
 AIR_UNITS = {p["key"]: p["unit"] for p in AIR_PARAMS}
@@ -506,7 +524,7 @@ async def export_all_stations(
     """
     匯出全部來源、全部測站的過去 N 小時資料（長表格式 CSV，UTF-8 BOM，Excel 可直接開）。
     - 環保局、氣象署：資料庫（含全部測項與資料品質）
-    - 環境部：gov_cache 快取（6 站）
+    - 環境部：AQI 歷史 API（6 站，結果快取 10 分鐘；失敗時退回 gov_cache 最新一筆）
     - 中大空品站：NAQO Supabase 整點平均
     """
     import csv
@@ -527,27 +545,21 @@ async def export_all_stations(
             await db.rollback()
             notes.append(f"{label}資料庫讀取失敗")
 
-    # 環境部改用 gov_cache，避免每次請求各打一次政府 API
-    moe_cache = await gov_cache.get_moe()
-    moe_records = moe_cache.get("data") or []
-    cutoff = datetime.now(TZ).replace(tzinfo=None) - timedelta(hours=hours)
-    for record in moe_records:
-        site = record.get("sitename")
-        if site not in MOE_DISTRICT:
-            continue
-        dt = _parse_tw(record.get("datacreationdate"))
-        if not dt or dt < cutoff:
-            continue
-        district = MOE_DISTRICT[site]
-        t = dt.strftime("%Y-%m-%d %H:%M")
-        for key, label_cn in AIR_LABELS.items():
-            api_key = key.upper().replace("25", "2.5")
-            v = _num(record.get(api_key.lower()))
-            if v is None:
-                continue
-            rows.append(["環境部", site, district, t, label_cn, v, AIR_UNITS[key], "good", ""])
-    if not any(r[0] == "環境部" for r in rows):
-        notes.append("環境部：gov_cache 無最近資料")
+    # 環境部：gov_cache 只存「最新一小時」，過去 N 小時要用歷史 API；
+    # 結果快取 10 分鐘，連續下載不會重複打政府 API
+    moe_latest = {r.get("sitename"): r for r in ((await gov_cache.get_moe()).get("data") or [])}
+    for station, district in MOE_DISTRICT.items():
+        past = await _moe_past_cached(station, hours)
+        if not past and station in moe_latest:
+            # 歷史 API 失敗時，至少放最新一筆（gov_cache 的欄位名是 pm25，不是 pm2.5）
+            r = moe_latest[station]
+            dt = _parse_tw(r.get("datacreationdate"))
+            if dt:
+                past = [{"t": _hour_key(dt), **{k: _num(r.get(k)) for k in AIR_LABELS}}]
+                notes.append(f"環境部{station}：歷史 API 無資料，只有最新一小時")
+        rows += _wide_to_long("環境部", station, district, past)
+        if not past:
+            notes.append(f"環境部{station}：無資料")
 
     naqo, n = await _naqo_past(hours)
     rows += _wide_to_long("中大空品站", "NAQO 中大空品站", "中壢區", naqo)
