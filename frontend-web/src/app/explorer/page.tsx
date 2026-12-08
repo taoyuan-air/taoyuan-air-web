@@ -156,13 +156,25 @@ interface NaqoCard {
 }
 interface NaqoApiResponse { data: NaqoCard[]; count: number; error?: string; latestAt?: string | null; }
 
-interface TydepCard {
+interface TydepAirCard {
   id: string; station: string; region: string; source: string;
   time: string;
   pm25: number | null; pm10: number | null; o3: number | null;
   no2: number | null; so2: number | null; co: number | null;
 }
-interface TydepLatestResponse { data: TydepCard[]; count: number; latestAt?: string | null; }
+interface TydepWeatherCard {
+  id: string; stationId: string; station: string; region: string; source: string;
+  time: string;
+  temperature: number | null; windSpeed: number | null;
+  windAngle: number | null; humidity: number | null; weather: string;
+}
+interface TydepLatestResponse { 
+  airData: TydepAirCard[]; 
+  weatherData: TydepWeatherCard[];
+  airCount: number;
+  weatherCount: number;
+  latestAt?: string | null; 
+}
 
 /* ─── CWA station-id → detail URL ───────────────────────────── */
 const CWA_STATION_ID_MAP: Record<string, string> = {
@@ -190,12 +202,36 @@ const TIME_FMT = new Intl.DateTimeFormat('zh-TW', {
   hour: '2-digit', minute: '2-digit', hour12: false,
 });
 
-/** 'YYYY-MM-DD HH:mm:ss' 或 ISO 字串 → 「12/7 18:00」；解析失敗回傳原字串 */
+/** 'YYYY-MM-DD HH:mm:ss' 或 'YYYY/MM/DD HH:mm:ss' 或 ISO 字串 → 格式化時間；超過 30 天顯示年份，否則只顯示月日時分 */
 function formatObsTime(raw: string | null | undefined, fallback = '—'): string {
   if (!raw) return fallback;
-  const d = new Date(raw.includes('T') ? raw : raw.replace(' ', 'T') + '+08:00');
+  
+  // 處理多種格式：YYYY/MM/DD 或 YYYY-MM-DD
+  let dateStr = raw;
+  if (raw.includes('/')) {
+    // 將 2026/12/08 13:00:00 轉換成 2026-12-08T13:00:00+08:00
+    dateStr = raw.replace(/\//g, '-').replace(' ', 'T') + '+08:00';
+  } else if (!raw.includes('T')) {
+    // 將 2026-12-08 13:00:00 轉換成 2026-12-08T13:00:00+08:00
+    dateStr = raw.replace(' ', 'T') + '+08:00';
+  }
+  
+  const d = new Date(dateStr);
   if (isNaN(d.getTime())) return raw;
-  return TIME_FMT.format(d);
+  
+  // 計算時間差（天數）
+  const now = new Date();
+  const diffDays = Math.abs(Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24)));
+  
+  // 超過 30 天顯示年份，否則只顯示月日時分
+  if (diffDays > 30) {
+    return new Intl.DateTimeFormat('zh-TW', {
+      timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(d).replace(/\//g, '/'); // 2026/12/8 14:00
+  } else {
+    return TIME_FMT.format(d);
+  }
 }
 
 function buildAirRowsFromMoe(stations: MoeStationData[]): AirRow[] {
@@ -249,7 +285,7 @@ function buildAirRowsFromNaqo(cards: NaqoCard[]): AirRow[] {
 }
 
 
-function buildAirRowsFromTydep(cards: TydepCard[]): AirRow[] {
+function buildAirRowsFromTydep(cards: TydepAirCard[]): AirRow[] {
   return cards.map(card => ({
     id: card.id,
     stationName: card.station,
@@ -264,6 +300,22 @@ function buildAirRowsFromTydep(cards: TydepCard[]): AirRow[] {
     so2: card.so2,
     co: card.co,
     co2: null,
+  }));
+}
+
+function buildWeatherRowsFromTydep(cards: TydepWeatherCard[]): WeatherRow[] {
+  return cards.map(card => ({
+    id: card.id,
+    stationName: card.station,
+    stationId: card.stationId,
+    source: '桃園市環保局',
+    region: card.region,
+    time: card.time,
+    temperature: card.temperature,
+    weather: card.weather || '—',
+    windSpeed: card.windSpeed,
+    past1hrRain: null,  // TYDEP 沒有雨量資料
+    humidity: card.humidity,
   }));
 }
 function buildWeatherRowsFromCwa(
@@ -749,7 +801,8 @@ export default function ExplorerPage() {
   const [moeStations, setMoeStations]     = useState<MoeStationData[]>([]);
   const [cwaMap, setCwaMap]               = useState<Map<string, { bundle: CwaWeatherBundle & { isFallback?: boolean }; region: string }>>(new Map());
   const [naqoCards, setNaqoCards]         = useState<NaqoCard[]>([]);
-  const [tydepCards, setTydepCards]        = useState<TydepCard[]>([]);
+  const [tydepAirCards, setTydepAirCards] = useState<TydepAirCard[]>([]);
+  const [tydepWeatherCards, setTydepWeatherCards] = useState<TydepWeatherCard[]>([]);
 
   // loading
   const [moeLoading, setMoeLoading]       = useState(true);
@@ -830,7 +883,8 @@ export default function ExplorerPage() {
     fetch(`${API_BASE}/explorer/tydep/latest?hours=48`, { signal: ctrl.signal })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<TydepLatestResponse>; })
       .then(r => {
-        setTydepCards(r.data);
+        setTydepAirCards(r.airData);
+        setTydepWeatherCards(r.weatherData);
         setTydepLatestAt(r.latestAt ?? null);
       })
       .catch(e => { if (e.name !== 'AbortError') setTydepError('環保局資料庫無法連線。'); })
@@ -851,15 +905,19 @@ export default function ExplorerPage() {
     let air: AirRow[] = [
       ...buildAirRowsFromMoe(moeStations),
       ...buildAirRowsFromNaqo(naqoCards),
-      ...buildAirRowsFromTydep(tydepCards),
+      ...buildAirRowsFromTydep(tydepAirCards),
     ];
-    let weather: WeatherRow[] = buildWeatherRowsFromCwa(cwaMap);
+    let weather: WeatherRow[] = [
+      ...buildWeatherRowsFromCwa(cwaMap),
+      ...buildWeatherRowsFromTydep(tydepWeatherCards),
+    ];
 
     // filter by source
     const showAir = selectedSource === DEFAULT_SOURCE
       || ['環境部', '桃園市環保局', '中大空品站'].includes(selectedSource);
     const showWeather = selectedSource === DEFAULT_SOURCE
-      || selectedSource === '氣象署';
+      || selectedSource === '氣象署'
+      || selectedSource === '桃園市環保局';
 
     if (selectedSource !== DEFAULT_SOURCE) {
       air     = air.filter(r => r.source === selectedSource);
@@ -882,7 +940,7 @@ export default function ExplorerPage() {
     }
 
     return { airRows: air, weatherRows: weather };
-  }, [moeStations, naqoCards, tydepCards, cwaMap, selectedSource, selectedRegion, searchText]);
+  }, [moeStations, naqoCards, tydepAirCards, tydepWeatherCards, cwaMap, selectedSource, selectedRegion, searchText]);
 
   /* ── Stats ── */
   const totalStations = airRows.length + weatherRows.length;
@@ -983,7 +1041,7 @@ export default function ExplorerPage() {
           {cwaError   && <Banner text={cwaError}    kind="warn" />}
           {naqoError  && <Banner text={naqoError}   kind="warn" />}
           {tydepError && <Banner text={tydepError}  kind="warn" />}
-          {tydepLatestAt && tydepCards.length > 0 && (
+          {tydepLatestAt && (tydepAirCards.length > 0 || tydepWeatherCards.length > 0) && (
             <Banner text={`環保局資料截至 ${tydepLatestAt}（尚無即時傳輸，顯示歷史最新值）`} kind="info" />
           )}
           <div style={{ fontSize: 12, color: C.hint, margin: '4px 0 12px' }}>點選任一測站，可查看 24 小時趨勢圖並下載資料。</div>

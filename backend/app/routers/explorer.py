@@ -195,37 +195,42 @@ async def get_tydep_latest(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    回傳環保局（桃園市環保局）空品站最近一次觀測資料。
+    回傳環保局（桃園市環保局）測站最近一次觀測資料（空品 + 氣象）。
     優先查 hours 小時內的資料；若無（如歷史資料庫尚無 realtime 資料），
     自動 fallback 到資料庫內各站的最新一筆，並標示資料時間。
+    
+    回傳格式包含：
+    - airData: 空氣品質資料 (PM2.5, PM10, O3, NO2, SO2, CO)
+    - weatherData: 氣象資料 (溫度, 風速, 風向, 相對濕度)
     """
     if not await _table_exists(db, "tydep_hourly_data"):
-        return {"data": [], "count": 0, "latestAt": None}
+        return {"airData": [], "weatherData": [], "airCount": 0, "weatherCount": 0, "latestAt": None}
 
-    # 先查各空品站的最新 monitor_date
+    # 先查各測站的最新 monitor_date（空品+氣象 和 純氣象）
+    # 只用 station_type 過濾，不限制時間（依賴分區表和索引加速）
     max_date_query = text(
         """
-        SELECT s.station_id, MAX(h.monitor_date) AS max_date
+        SELECT s.station_id, s.station_type, MAX(h.monitor_date) AS max_date
         FROM tydep_hourly_data h
         JOIN tydep_stations s ON s.station_id = h.station_id
-        WHERE s.station_type = '空品＋氣象'
+        WHERE s.station_type IN ('空品＋氣象', '氣象')
           AND h.data_quality = 'good'
           AND h.concentration_numeric IS NOT NULL
-          AND h.parameter_eng_name IN ('PM2.5', 'PM10', 'O3', 'NO2', 'SO2', 'CO')
-        GROUP BY s.station_id
+        GROUP BY s.station_id, s.station_type
         """
     )
     max_date_result = await db.execute(max_date_query)
-    max_dates = {row["station_id"]: row["max_date"] for row in max_date_result.mappings().all()}
+    max_dates = {row["station_id"]: {"max_date": row["max_date"], "station_type": row["station_type"]} 
+                 for row in max_date_result.mappings().all()}
 
     if not max_dates:
-        return {"data": [], "count": 0, "latestAt": None}
+        return {"airData": [], "weatherData": [], "airCount": 0, "weatherCount": 0, "latestAt": None}
 
     # 判斷是否有 realtime 資料（最近 hours 小時內）
     from datetime import datetime, timezone
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    realtime_stations = {sid for sid, dt in max_dates.items()
-                         if (now - dt).total_seconds() <= hours * 3600}
+    realtime_stations = {sid for sid, info in max_dates.items()
+                         if (now - info["max_date"]).total_seconds() <= hours * 3600}
 
     # 若有 realtime 資料，只看 realtime 範圍；否則 fallback 到各站最新一小時
     if realtime_stations:
@@ -233,35 +238,36 @@ async def get_tydep_latest(
         params: Dict = {"hours": hours}
     else:
         # fallback：取各站最新那個小時的資料
-        # 用 IN 子查詢取各站最大日期
         where_clause = """AND h.monitor_date IN (
             SELECT MAX(h2.monitor_date)
             FROM tydep_hourly_data h2
             JOIN tydep_stations s2 ON s2.station_id = h2.station_id
-            WHERE s2.station_type = '空品＋氣象'
+            WHERE s2.station_type IN ('空品＋氣象', '氣象')
               AND h2.data_quality = 'good'
               AND h2.concentration_numeric IS NOT NULL
             GROUP BY h2.station_id
         )"""
         params = {}
 
+    # 查詢所有資料（空品 + 氣象）
     query = text(
         f"""
         SELECT
             s.station_id,
             s.station_name,
             s.district,
+            s.station_type,
             h.monitor_date AS observed_at,
             h.parameter_eng_name AS parameter,
             h.concentration_numeric AS value,
             h.unit
         FROM tydep_hourly_data h
         JOIN tydep_stations s ON s.station_id = h.station_id
-        WHERE s.station_type = '空品＋氣象'
+        WHERE s.station_type IN ('空品＋氣象', '氣象')
           {where_clause}
           AND h.data_quality = 'good'
           AND h.concentration_numeric IS NOT NULL
-          AND h.parameter_eng_name IN ('PM2.5', 'PM10', 'O3', 'NO2', 'SO2', 'CO')
+          AND h.parameter_eng_name IN ('PM2.5', 'PM10', 'O3', 'NO2', 'SO2', 'CO', 'AMB_TEMP', 'WIND_SPEED', 'WIND_ANGLE', 'RH')
         ORDER BY h.monitor_date DESC
         LIMIT 500
         """
@@ -269,40 +275,77 @@ async def get_tydep_latest(
     result = await db.execute(query, params)
     rows = result.mappings().all()
 
-    # Collapse into one card per station (keep the most-recent timestamp per station)
-    station_map: Dict[str, Dict] = {}
+    # 分別處理空品和氣象資料
+    air_station_map: Dict[str, Dict] = {}
+    weather_station_map: Dict[str, Dict] = {}
+    
+    def format_time(dt) -> str:
+        """格式化時間：如果資料超過 30 天，顯示年份 'YYYY/MM/DD HH:MM'；否則只顯示 'MM/DD HH:MM'"""
+        time_diff = abs((now - dt).days)
+        if time_diff > 30:
+            return dt.strftime("%Y/%m/%d %H:%M")
+        return dt.strftime("%m/%d %H:%M")
+    
     for row in rows:
         sid = row["station_id"]
-        if sid not in station_map:
-            station_map[sid] = {
-                "station": row["station_name"],
-                "district": row["district"] or "觀音區",
-                "time": row["observed_at"].strftime("%m/%d %H:%M"),
-                "source": "桃園市環保局",
-                "pm25": None, "pm10": None, "o3": None,
-                "no2": None, "so2": None, "co": None,
-            }
-        card = station_map[sid]
         param = row["parameter"]
         val = _as_float(row["value"])
-        if param == "PM2.5" and card["pm25"] is None:
-            card["pm25"] = val
-        elif param == "PM10" and card["pm10"] is None:
-            card["pm10"] = val
-        elif param == "O3" and card["o3"] is None:
-            card["o3"] = val
-        elif param == "NO2" and card["no2"] is None:
-            card["no2"] = val
-        elif param == "SO2" and card["so2"] is None:
-            card["so2"] = val
-        elif param == "CO" and card["co"] is None:
-            card["co"] = val
+        station_type = row["station_type"]
+        obs_time = row["observed_at"]
+        
+        # 空氣品質參數（只有「空品＋氣象」測站才會有）
+        if param in ("PM2.5", "PM10", "O3", "NO2", "SO2", "CO"):
+            if sid not in air_station_map:
+                air_station_map[sid] = {
+                    "station": row["station_name"],
+                    "district": row["district"] or "觀音區",
+                    "time": format_time(obs_time),
+                    "source": "桃園市環保局",
+                    "station_type": station_type,
+                    "pm25": None, "pm10": None, "o3": None,
+                    "no2": None, "so2": None, "co": None,
+                }
+            card = air_station_map[sid]
+            if param == "PM2.5" and card["pm25"] is None:
+                card["pm25"] = val
+            elif param == "PM10" and card["pm10"] is None:
+                card["pm10"] = val
+            elif param == "O3" and card["o3"] is None:
+                card["o3"] = val
+            elif param == "NO2" and card["no2"] is None:
+                card["no2"] = val
+            elif param == "SO2" and card["so2"] is None:
+                card["so2"] = val
+            elif param == "CO" and card["co"] is None:
+                card["co"] = val
+        
+        # 氣象參數（「空品＋氣象」和「氣象」測站都會有）
+        elif param in ("AMB_TEMP", "WIND_SPEED", "WIND_ANGLE", "RH"):
+            if sid not in weather_station_map:
+                weather_station_map[sid] = {
+                    "station": row["station_name"],
+                    "district": row["district"] or "觀音區",
+                    "time": format_time(obs_time),
+                    "source": "桃園市環保局",
+                    "station_type": station_type,
+                    "temperature": None, "windSpeed": None, 
+                    "windAngle": None, "humidity": None,
+                }
+            card = weather_station_map[sid]
+            if param == "AMB_TEMP" and card["temperature"] is None:
+                card["temperature"] = val
+            elif param == "WIND_SPEED" and card["windSpeed"] is None:
+                card["windSpeed"] = val
+            elif param == "WIND_ANGLE" and card["windAngle"] is None:
+                card["windAngle"] = val
+            elif param == "RH" and card["humidity"] is None:
+                card["humidity"] = val
 
-    # Build response cards
-    cards = []
-    for sid, card in station_map.items():
-        cards.append({
-            "id": f"tydep-{sid}",
+    # 建立回傳資料
+    air_cards = []
+    for sid, card in air_station_map.items():
+        air_cards.append({
+            "id": f"tydep-air-{sid}",
             "station": card["station"],
             "region": card["district"],
             "source": card["source"],
@@ -315,15 +358,43 @@ async def get_tydep_latest(
             "co": card["co"],
         })
 
+    weather_cards = []
+    for sid, card in weather_station_map.items():
+        weather_cards.append({
+            "id": f"tydep-weather-{sid}",
+            "stationId": sid,
+            "station": card["station"],
+            "region": card["district"],
+            "source": card["source"],
+            "time": card["time"],
+            "temperature": card["temperature"],
+            "windSpeed": card["windSpeed"],
+            "windAngle": card["windAngle"],
+            "humidity": card["humidity"],
+            "weather": "—",  # TYDEP 沒有天氣描述欄位
+        })
+
+    # 查詢最新資料時間
     latest_at: Optional[str] = None
     lat_result = await db.execute(
-        text("SELECT MAX(monitor_date) FROM tydep_hourly_data WHERE station_id IN ('TYDEP_Xinxing','TYDEP_Neili','TYDEP_Huaya','TYDEP_Guanyin')")
+        text("""
+            SELECT MAX(monitor_date) 
+            FROM tydep_hourly_data h
+            JOIN tydep_stations s ON s.station_id = h.station_id
+            WHERE s.station_type IN ('空品＋氣象', '氣象')
+        """)
     )
     lat_val = lat_result.scalar()
     if lat_val:
         latest_at = lat_val.strftime("%Y-%m-%d %H:%M")
 
-    return {"data": cards, "count": len(cards), "latestAt": latest_at}
+    return {
+        "airData": air_cards, 
+        "weatherData": weather_cards, 
+        "airCount": len(air_cards),
+        "weatherCount": len(weather_cards),
+        "latestAt": latest_at
+    }
 
 
 @router.get("/history")
