@@ -172,66 +172,79 @@ def _generate_mock_forecast() -> List[dict]:
     return days
 
 
-# ─── 現在天氣觀測 (O-A0001-001) ──────────────────────────────────────
+# ─── API 請求（只負責拿原始資料） ────────────────────────────────────
 
-async def _fetch_current_weather(
-    client: httpx.AsyncClient, district: str, key: Optional[str]
-) -> Tuple[dict, bool]:
-    if not key:
-        logger.warning("[CWA] API key 未設定，使用假資料")
+async def _get_records(client: httpx.AsyncClient, dataset: str, params: Dict[str, str], key: str) -> dict:
+    """回傳 records；HTTP 錯誤時丟出例外（不把含授權碼的網址寫進 log）"""
+    res = await client.get(f"{CWA_BASE}/{dataset}", params={"Authorization": key, "format": "JSON", **params})
+    if res.status_code != 200:
+        raise RuntimeError(f"{dataset} HTTP {res.status_code}")
+    return res.json().get("records") or {}
+
+
+async def _fetch_obs_stations(client: httpx.AsyncClient, key: str) -> List[dict]:
+    """O-A0001-001 桃園市全部測站的現在天氣"""
+    stations = (await _get_records(client, "O-A0001-001", {"CountyName": "桃園市"}, key)).get("Station") or []
+    # 氣象署有時不套用 CountyName 條件、回傳全台測站，這裡自己再篩一次，避免行政區比對選到外縣市測站
+    return [s for s in stations if (s.get("GeoInfo") or {}).get("CountyName", "桃園市") == "桃園市"]
+
+
+async def _fetch_rain_stations(client: httpx.AsyncClient, key: str) -> List[dict]:
+    """O-A0002-001 全部雨量站的過去 1 小時雨量"""
+    return (await _get_records(client, "O-A0002-001", {"RainfallElement": "Past1hr"}, key)).get("Station") or []
+
+
+async def _fetch_forecast_locations(
+    client: httpx.AsyncClient, key: str, district: Optional[str] = None
+) -> List[dict]:
+    """F-D0047-005 桃園市鄉鎮預報；district 為 None 時一次拿全部行政區"""
+    params = {"LocationsName": "桃園市"}
+    if district:
+        params["LocationName"] = district
+    records = await _get_records(client, "F-D0047-005", params, key)
+    return (records.get("Locations") or [{}])[0].get("Location") or []
+
+
+# ─── 解析：現在天氣觀測 (O-A0001-001) ────────────────────────────────
+
+def _parse_current(stations: List[dict], district: str) -> Tuple[dict, bool]:
+    st = _pick_station(stations, district) if stations else None
+    if not st:
         return dict(MOCK_CURRENT_WEATHER), True
+    obs = st.get("WeatherElement") or {}
 
-    try:
-        res = await client.get(
-            f"{CWA_BASE}/O-A0001-001",
-            params={"Authorization": key, "CountyName": "桃園市", "format": "JSON"},
-        )
-        if res.status_code != 200:
-            logger.warning("[CWA] 現況 API 錯誤 HTTP %s", res.status_code)
-            return dict(MOCK_CURRENT_WEATHER), True
+    def parse_num(val: Any, fallback: str, round_: bool = False) -> str:
+        n = _to_float(val)
+        if n is None or n <= -90:  # -99 代表該測站無有效資料
+            return fallback
+        return str(_js_round(n)) if round_ else _js_str(n)
 
-        stations = (res.json().get("records") or {}).get("Station") or []
-        if not stations:
-            return dict(MOCK_CURRENT_WEATHER), True
+    daily = obs.get("DailyExtreme") or {}
+    high = ((daily.get("DailyHigh") or {}).get("TemperatureInfo") or {}).get("AirTemperature")
+    low = ((daily.get("DailyLow") or {}).get("TemperatureInfo") or {}).get("AirTemperature")
 
-        st = _pick_station(stations, district)
-        if not st:
-            return dict(MOCK_CURRENT_WEATHER), True
-        obs = st.get("WeatherElement") or {}
+    station_id = _get_station_id(st)
+    obs_time = (st.get("ObsTime") or {}).get("DateTime")
+    meta = CWA_STATION_META.get(station_id or "") or {}
+    weather = obs.get("Weather")
 
-        def parse_num(val: Any, fallback: str, round_: bool = False) -> str:
-            n = _to_float(val)
-            if n is None or n <= -90:  # -99 代表該測站無有效資料
-                return fallback
-            return str(_js_round(n)) if round_ else _js_str(n)
-
-        daily = obs.get("DailyExtreme") or {}
-        high = ((daily.get("DailyHigh") or {}).get("TemperatureInfo") or {}).get("AirTemperature")
-        low = ((daily.get("DailyLow") or {}).get("TemperatureInfo") or {}).get("AirTemperature")
-
-        station_id = _get_station_id(st)
-        meta = CWA_STATION_META.get(station_id or "") or {}
-        weather = obs.get("Weather")
-
-        data = {
-            "stationId": station_id,
-            "stationName": meta.get("name") or st.get("StationName"),
-            "stationType": meta.get("type"),
-            "district": district,
-            "temperature": parse_num(obs.get("AirTemperature"), MOCK_CURRENT_WEATHER["temperature"], True),
-            "weather": weather if weather and weather != "-99" else MOCK_CURRENT_WEATHER["weather"],
-            "humidity": parse_num(obs.get("RelativeHumidity"), MOCK_CURRENT_WEATHER["humidity"]),
-            "windSpeed": parse_num(obs.get("WindSpeed"), MOCK_CURRENT_WEATHER["windSpeed"]),
-            "dailyHigh": parse_num(high, MOCK_CURRENT_WEATHER["dailyHigh"], True),
-            "dailyLow": parse_num(low, MOCK_CURRENT_WEATHER["dailyLow"], True),
-        }
-        return data, False
-    except Exception as err:  # noqa: BLE001
-        logger.error("[CWA] 現況資料請求失敗：%s", type(err).__name__)
-        return dict(MOCK_CURRENT_WEATHER), True
+    data = {
+        "stationId": station_id,
+        "stationName": meta.get("name") or st.get("StationName"),
+        "stationType": meta.get("type"),
+        "district": district,
+        "temperature": parse_num(obs.get("AirTemperature"), MOCK_CURRENT_WEATHER["temperature"], True),
+        "weather": weather if weather and weather != "-99" else MOCK_CURRENT_WEATHER["weather"],
+        "humidity": parse_num(obs.get("RelativeHumidity"), MOCK_CURRENT_WEATHER["humidity"]),
+        "windSpeed": parse_num(obs.get("WindSpeed"), MOCK_CURRENT_WEATHER["windSpeed"]),
+        "dailyHigh": parse_num(high, MOCK_CURRENT_WEATHER["dailyHigh"], True),
+        "dailyLow": parse_num(low, MOCK_CURRENT_WEATHER["dailyLow"], True),
+        "obsTime": obs_time,
+    }
+    return data, False
 
 
-# ─── 未來 3 天預報 (F-D0047-005) ─────────────────────────────────────
+# ─── 解析：未來 3 天預報 (F-D0047-005) ───────────────────────────────
 
 def _pick_day_weather(wx_times: List[dict]) -> str:
     def hour(t: dict) -> int:
@@ -259,139 +272,187 @@ def _pick_day_weather(wx_times: List[dict]) -> str:
     return best
 
 
-async def _fetch_weather_forecast(
-    client: httpx.AsyncClient, district: str, key: Optional[str]
-) -> Tuple[List[dict], str]:
+def _parse_forecast(locations: List[dict], district: str) -> Tuple[List[dict], str]:
     mock = (_generate_mock_forecast(), "10")
-    if not key:
+    loc = next((l for l in locations if l.get("LocationName") == district), None)
+    loc = loc or (locations[0] if locations else None)
+    if not loc:
         return mock
 
-    try:
-        res = await client.get(
-            f"{CWA_BASE}/F-D0047-005",
-            params={
-                "Authorization": key,
-                "LocationsName": "桃園市",
-                "LocationName": district,
-                "format": "JSON",
-            },
-        )
-        if res.status_code != 200:
-            logger.warning("[CWA] 預報 API 錯誤 HTTP %s", res.status_code)
-            return mock
+    elem_map: Dict[str, List[dict]] = {
+        el.get("ElementName"): el.get("Time") or [] for el in (loc.get("WeatherElement") or [])
+    }
+    temp_times = elem_map.get("溫度", [])
+    wx_times = elem_map.get("天氣現象", [])
+    pop_times = elem_map.get("3小時降雨機率", [])
 
-        locations = ((res.json().get("records") or {}).get("Locations") or [{}])[0].get("Location") or []
-        loc = next((l for l in locations if l.get("LocationName") == district), None)
-        loc = loc or (locations[0] if locations else None)
-        if not loc:
-            return mock
+    def first_value(t: dict, field: str) -> Any:
+        vals = t.get("ElementValue") or [{}]
+        return (vals[0] or {}).get(field)
 
-        elem_map: Dict[str, List[dict]] = {
-            el.get("ElementName"): el.get("Time") or [] for el in (loc.get("WeatherElement") or [])
-        }
-        temp_times = elem_map.get("溫度", [])
-        wx_times = elem_map.get("天氣現象", [])
-        pop_times = elem_map.get("3小時降雨機率", [])
+    def day_max_pop(date_str: str) -> Optional[int]:
+        vals = []
+        for t in pop_times:
+            if (t.get("StartTime") or "").startswith(date_str):
+                try:
+                    vals.append(int(first_value(t, "ProbabilityOfPrecipitation") or "0"))
+                except ValueError:
+                    pass
+        return max(vals) if vals else None
 
-        def first_value(t: dict, field: str) -> Any:
-            vals = t.get("ElementValue") or [{}]
-            return (vals[0] or {}).get(field)
+    now = datetime.now(TZ)
+    today_pop = day_max_pop(_date_str(now))
+    today_precip_prob = str(today_pop if today_pop is not None else 10)
 
-        def day_max_pop(date_str: str) -> Optional[int]:
-            vals = []
-            for t in pop_times:
-                if (t.get("StartTime") or "").startswith(date_str):
-                    try:
-                        vals.append(int(first_value(t, "ProbabilityOfPrecipitation") or "0"))
-                    except ValueError:
-                        pass
-            return max(vals) if vals else None
+    days = []
+    for i in (1, 2, 3):
+        d = now + timedelta(days=i)
+        ds = _date_str(d)
 
-        now = datetime.now(TZ)
-        today_pop = day_max_pop(_date_str(now))
-        today_precip_prob = str(today_pop if today_pop is not None else 10)
+        temps = [
+            n for n in (
+                _to_float(first_value(t, "Temperature"))
+                for t in temp_times
+                if (t.get("DataTime") or "").startswith(ds)
+            ) if n is not None
+        ]
+        max_temp = _js_str(max(temps)) if temps else str(28 - i)
+        min_temp = _js_str(min(temps)) if temps else str(19 + i)
 
-        days = []
-        for i in (1, 2, 3):
-            d = now + timedelta(days=i)
-            ds = _date_str(d)
+        pop = day_max_pop(ds)
+        precip_prob = str(pop if pop is not None else (60 if i == 2 else 10))
 
-            temps = [
-                n for n in (
-                    _to_float(first_value(t, "Temperature"))
-                    for t in temp_times
-                    if (t.get("DataTime") or "").startswith(ds)
-                ) if n is not None
-            ]
-            max_temp = _js_str(max(temps)) if temps else str(28 - i)
-            min_temp = _js_str(min(temps)) if temps else str(19 + i)
+        day_wx = [t for t in wx_times if (t.get("StartTime") or "").startswith(ds)]
 
-            pop = day_max_pop(ds)
-            precip_prob = str(pop if pop is not None else (60 if i == 2 else 10))
+        days.append({
+            "label": f"{d.month}/{d.day}",
+            "dateLabel": f"週{_weekday_char(d)}",
+            "maxTemp": max_temp,
+            "minTemp": min_temp,
+            "weather": _pick_day_weather(day_wx),
+            "precipProb": precip_prob,
+        })
 
-            day_wx = [t for t in wx_times if (t.get("StartTime") or "").startswith(ds)]
-
-            days.append({
-                "label": f"{d.month}/{d.day}",
-                "dateLabel": f"週{_weekday_char(d)}",
-                "maxTemp": max_temp,
-                "minTemp": min_temp,
-                "weather": _pick_day_weather(day_wx),
-                "precipProb": precip_prob,
-            })
-
-        return days, today_precip_prob
-    except Exception as err:  # noqa: BLE001
-        logger.error("[CWA] 預報資料請求失敗：%s", type(err).__name__)
-        return mock
+    return days, today_precip_prob
 
 
-# ─── 過去 1 小時雨量 (O-A0002-001) ───────────────────────────────────
+# ─── 解析：過去 1 小時雨量 (O-A0002-001) ─────────────────────────────
 
-async def _fetch_past1hr_rainfall(
-    client: httpx.AsyncClient, district: str, key: Optional[str]
-) -> str:
-    if not key:
+def _parse_rain(stations: List[dict], district: str) -> str:
+    st = _pick_station(stations, district) if stations else None
+    if not st:
         return "0.0"
-    try:
-        res = await client.get(
-            f"{CWA_BASE}/O-A0002-001",
-            params={"Authorization": key, "format": "JSON", "RainfallElement": "Past1hr"},
-        )
-        if res.status_code != 200:
-            logger.warning("[CWA] 雨量 API 錯誤 HTTP %s", res.status_code)
-            return "0.0"
-        stations = (res.json().get("records") or {}).get("Station") or []
-        st = _pick_station(stations, district)
-        if not st:
-            return "0.0"
-        value = ((st.get("RainfallElement") or {}).get("Past1hr") or {}).get("Precipitation")
-        return str(value) if value is not None else "0.0"
-    except Exception as err:  # noqa: BLE001
-        logger.error("[CWA] 雨量資料請求失敗：%s", type(err).__name__)
-        return "0.0"
+    value = ((st.get("RainfallElement") or {}).get("Past1hr") or {}).get("Precipitation")
+    return str(value) if value is not None else "0.0"
 
 
-# ─── 整合：一次拿齊現況／預報／雨量 ─────────────────────────────────
-
-async def fetch_cwa_weather(district: str, key: Optional[str]) -> dict:
-    async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, verify=make_gov_ssl_context()) as client:
-        (current, used_fallback), (forecast, today_pop), rain = await asyncio.gather(
-            _fetch_current_weather(client, district, key),
-            _fetch_weather_forecast(client, district, key),
-            _fetch_past1hr_rainfall(client, district, key),
-        )
+def _bundle(current: Tuple[dict, bool], forecast: Tuple[List[dict], str], rain: str) -> dict:
+    (cur, used_fallback), (days, today_pop) = current, forecast
     return {
-        "current": current,
-        "forecast": forecast,
+        "current": cur,
+        "forecast": days,
         "todayPrecipProb": today_pop,
         "past1hrRain": rain,
         "usedFallback": used_fallback,
     }
 
 
+async def _safe(coro, label: str):
+    try:
+        return await coro
+    except Exception as err:  # noqa: BLE001
+        logger.error("[CWA] %s 請求失敗：%s", label, type(err).__name__)
+        return None
+
+
+# ─── 整合：單一行政區（快取沒有資料時才會用到） ─────────────────────
+
+async def fetch_cwa_weather(district: str, key: Optional[str]) -> dict:
+    if not key:
+        logger.warning("[CWA] API key 未設定，使用假資料")
+        return _bundle((dict(MOCK_CURRENT_WEATHER), True), (_generate_mock_forecast(), "10"), "0.0")
+
+    async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, verify=make_gov_ssl_context()) as client:
+        stations, locations, rain_stations = await asyncio.gather(
+            _safe(_fetch_obs_stations(client, key), "現況"),
+            _safe(_fetch_forecast_locations(client, key, district), "預報"),
+            _safe(_fetch_rain_stations(client, key), "雨量"),
+        )
+    return _bundle(
+        _parse_current(stations or [], district),
+        _parse_forecast(locations or [], district),
+        _parse_rain(rain_stations or [], district),
+    )
+
+
+# ─── 整合：一次拿齊所有行政區（每小時快取用，3 個請求） ────────────
+
+async def fetch_cwa_all(key: Optional[str]) -> Dict[str, dict]:
+    """
+    回傳 {行政區: {"data": bundle, "isFallback": bool}}。
+    現況拿不到時回傳空 dict，讓快取保留上一次成功的資料。
+    """
+    if not key:
+        return {}
+    async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, verify=make_gov_ssl_context()) as client:
+        stations, locations, rain_stations = await asyncio.gather(
+            _safe(_fetch_obs_stations(client, key), "現況(全區)"),
+            _safe(_fetch_forecast_locations(client, key), "預報(全區)"),
+            _safe(_fetch_rain_stations(client, key), "雨量(全區)"),
+        )
+    if not stations:
+        return {}
+
+    out: Dict[str, dict] = {}
+    for district in CWA_DISTRICT_STATION_MAP:
+        bundle = _bundle(
+            _parse_current(stations, district),
+            _parse_forecast(locations or [], district),
+            _parse_rain(rain_stations or [], district),
+        )
+        out[district] = {"data": bundle, "isFallback": bundle["usedFallback"]}
+    return out
+
+
+def latest_obs_time(all_bundles: Dict[str, dict]) -> Optional[str]:
+    times = [
+        (b.get("data") or {}).get("current", {}).get("obsTime")
+        for b in all_bundles.values()
+    ]
+    times = [t for t in times if t]
+    return max(times) if times else None
+
+
+# ─── Endpoints ───────────────────────────────────────────────────────
+
+@router.get("/cwa/all")
+async def get_cwa_all():
+    """所有行政區一次回傳（測站列表用），資料來自每小時預先抓好的快取"""
+    from ..services.gov_cache import gov_cache
+
+    entry = await gov_cache.get_cwa_all()
+    data = entry.get("data") or {}
+    return JSONResponse(
+        {"data": data, "isFallback": not data, "cachedAt": entry.get("cachedAt"), "dataTime": entry.get("dataTime")},
+        headers={"X-Cache": entry.get("status", "MISS")},
+    )
+
+
 @router.get("/cwa")
 async def get_cwa(district: str = Query("中壢區", max_length=10)):
+    from ..services.gov_cache import gov_cache
+
+    # 1) 每小時預先抓好的快取
+    if district in CWA_DISTRICT_STATION_MAP:
+        entry = await gov_cache.get_cwa_all()
+        hit = (entry.get("data") or {}).get(district)
+        if hit:
+            return JSONResponse(
+                {**hit, "cachedAt": entry.get("cachedAt"), "dataTime": entry.get("dataTime")},
+                headers={"X-Cache": entry.get("status", "HIT")},
+            )
+
+    # 2) 快取沒有（非桃園行政區、或啟動後還沒抓到）→ 即時請求
     now = time.time()
     cached = _cache.get(district)
     if cached and now - cached[1] < TTL_SECONDS:

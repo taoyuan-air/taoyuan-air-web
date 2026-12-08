@@ -4,13 +4,15 @@ import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   Activity, ChevronDown, ChevronUp, ChevronsUpDown,
   Cloud, Database, Droplets,
-  Search, Shield, Thermometer, Wind, X,
+  Download, Search, Shield, Thermometer, Wind, X,
 } from 'lucide-react';
 import type { MoeStationData } from '@shared/api/moe';
 import type { CwaWeatherBundle } from '@shared/api/cwa';
 import { AQI_LEVELS, POLLUTANT_BREAKPOINTS } from '@shared/constants/airHealth';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import { API_BASE } from '@/lib/apiBase';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
+import StationTimeseriesModal, { type TimeseriesTarget } from '@/components/explorer/StationTimeseriesModal';
 
 /* ─── Design tokens ─────────────────────────────────────────── */
 const C = {
@@ -146,6 +148,7 @@ interface WeatherRow {
 /* ─── API response shapes ────────────────────────────────────── */
 interface MoeApiResponse  { data: MoeStationData[]; isFallback: boolean; }
 interface CwaApiResponse  { data: CwaWeatherBundle; isFallback: boolean; }
+interface CwaAllApiResponse { data: Record<string, CwaApiResponse>; isFallback: boolean; cachedAt?: string; dataTime?: string; }
 
 interface NaqoCard {
   id: string; station: string; region: string; source: string;
@@ -153,13 +156,25 @@ interface NaqoCard {
 }
 interface NaqoApiResponse { data: NaqoCard[]; count: number; error?: string; latestAt?: string | null; }
 
-interface TydepCard {
+interface TydepAirCard {
   id: string; station: string; region: string; source: string;
   time: string;
   pm25: number | null; pm10: number | null; o3: number | null;
   no2: number | null; so2: number | null; co: number | null;
 }
-interface TydepLatestResponse { data: TydepCard[]; count: number; latestAt?: string | null; }
+interface TydepWeatherCard {
+  id: string; stationId: string; station: string; region: string; source: string;
+  time: string;
+  temperature: number | null; windSpeed: number | null;
+  windAngle: number | null; humidity: number | null; weather: string;
+}
+interface TydepLatestResponse { 
+  airData: TydepAirCard[]; 
+  weatherData: TydepWeatherCard[];
+  airCount: number;
+  weatherCount: number;
+  latestAt?: string | null; 
+}
 
 /* ─── CWA station-id → detail URL ───────────────────────────── */
 const CWA_STATION_ID_MAP: Record<string, string> = {
@@ -182,23 +197,52 @@ const MOE_REGION_MAP: Record<string, string> = {
   龍潭: '龍潭區', 大園: '大園區', 觀音: '觀音區',
 };
 
-function buildAirRowsFromMoe(stations: MoeStationData[]): AirRow[] {
-  const latest = Array.from(
-    new Map(stations.map(s => [s.sitename, s])).values()
-  ).filter(s => s.sitename in MOE_REGION_MAP);
+const TIME_FMT = new Intl.DateTimeFormat('zh-TW', {
+  timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric',
+  hour: '2-digit', minute: '2-digit', hour12: false,
+});
 
-  return latest.map(s => ({
+/** 'YYYY-MM-DD HH:mm:ss' 或 'YYYY/MM/DD HH:mm:ss' 或 ISO 字串 → 格式化時間；超過 30 天顯示年份，否則只顯示月日時分 */
+function formatObsTime(raw: string | null | undefined, fallback = '—'): string {
+  if (!raw) return fallback;
+  
+  // 處理多種格式：YYYY/MM/DD 或 YYYY-MM-DD
+  let dateStr = raw;
+  if (raw.includes('/')) {
+    // 將 2026/12/08 13:00:00 轉換成 2026-12-08T13:00:00+08:00
+    dateStr = raw.replace(/\//g, '-').replace(' ', 'T') + '+08:00';
+  } else if (!raw.includes('T')) {
+    // 將 2026-12-08 13:00:00 轉換成 2026-12-08T13:00:00+08:00
+    dateStr = raw.replace(' ', 'T') + '+08:00';
+  }
+  
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return raw;
+  
+  // 計算時間差（天數）
+  const now = new Date();
+  const diffDays = Math.abs(Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24)));
+  
+  // 超過 30 天顯示年份，否則只顯示月日時分
+  if (diffDays > 30) {
+    return new Intl.DateTimeFormat('zh-TW', {
+      timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(d).replace(/\//g, '/'); // 2026/12/8 14:00
+  } else {
+    return TIME_FMT.format(d);
+  }
+}
+
+function buildAirRowsFromMoe(stations: MoeStationData[]): AirRow[] {
+  // 後端已依 sitename 去重；這裡不再用 MOE_REGION_MAP 過濾，避免新測站被丟掉
+  return stations.map(s => ({
     id: `moe-${s.sitename}`,
     stationName: `${s.sitename}`,
     stationUrl: MOE_STATION_URL_MAP[s.sitename],
     source: '環境部',
     region: MOE_REGION_MAP[s.sitename] ?? `${s.sitename}區`,
-    time: (() => {
-      if (!s.datacreationdate) return '最新資料';
-      const d = new Date(s.datacreationdate.replace(' ', 'T'));
-      if (isNaN(d.getTime())) return s.datacreationdate;
-      return new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
-    })(),
+    time: formatObsTime(s.datacreationdate, '最新資料'),
     aqi:  s.aqi  || null,
     pm25: s.pm25 || null,
     pm10: s.pm10 || null,
@@ -241,7 +285,7 @@ function buildAirRowsFromNaqo(cards: NaqoCard[]): AirRow[] {
 }
 
 
-function buildAirRowsFromTydep(cards: TydepCard[]): AirRow[] {
+function buildAirRowsFromTydep(cards: TydepAirCard[]): AirRow[] {
   return cards.map(card => ({
     id: card.id,
     stationName: card.station,
@@ -256,6 +300,22 @@ function buildAirRowsFromTydep(cards: TydepCard[]): AirRow[] {
     so2: card.so2,
     co: card.co,
     co2: null,
+  }));
+}
+
+function buildWeatherRowsFromTydep(cards: TydepWeatherCard[]): WeatherRow[] {
+  return cards.map(card => ({
+    id: card.id,
+    stationName: card.station,
+    stationId: card.stationId,
+    source: '桃園市環保局',
+    region: card.region,
+    time: card.time,
+    temperature: card.temperature,
+    weather: card.weather || '—',
+    windSpeed: card.windSpeed,
+    past1hrRain: null,  // TYDEP 沒有雨量資料
+    humidity: card.humidity,
   }));
 }
 function buildWeatherRowsFromCwa(
@@ -275,7 +335,7 @@ function buildWeatherRowsFromCwa(
       stationUrl,
       source: '氣象署',
       region,
-      time: '目前觀測',
+      time: formatObsTime(bundle.current.obsTime, '目前觀測'),
       temperature: parseFloat(bundle.current.temperature) || null,
       weather: bundle.current.weather,
       windSpeed: parseFloat(bundle.current.windSpeed) || null,
@@ -430,7 +490,6 @@ const SOURCE_REGION_OPTIONS: Record<string, string[]> = {
   中大空品站:        [DEFAULT_REGION, '中壢區'],
 };
 
-const CWA_REGION_OPTIONS = SOURCE_REGION_OPTIONS['氣象署'].slice(1);
 
 function Dropdown({ id, value, options, onSelect, openId, setOpenId }: {
   id: string; value: string; options: string[];
@@ -486,7 +545,7 @@ function Dropdown({ id, value, options, onSelect, openId, setOpenId }: {
 /* ─── Air quality table ──────────────────────────────────────── */
 type AirSortKey = keyof AirRow;
 
-function AirTable({ rows, title }: { rows: AirRow[]; title?: string }) {
+function AirTable({ rows, title, onSelect }: { rows: AirRow[]; title?: string; onSelect?: (row: AirRow) => void }) {
   const { sortKey, sortDir, toggle } = useSortState<AirSortKey>('stationName');
   const sorted = useMemo(() => sortRows(rows, sortKey, sortDir), [rows, sortKey, sortDir]);
 
@@ -539,7 +598,12 @@ function AirTable({ rows, title }: { rows: AirRow[]; title?: string }) {
               <tr key={row.id} style={{
                 backgroundColor: i % 2 === 1 ? C.tableRowAlt : 'transparent',
                 transition: 'background-color 0.1s',
+                cursor: onSelect ? 'pointer' : undefined,
               }}
+                title={onSelect ? '點選查看 24 小時趨勢' : undefined}
+                tabIndex={onSelect ? 0 : undefined}
+                onClick={onSelect ? () => onSelect(row) : undefined}
+                onKeyDown={onSelect ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(row); } } : undefined}
                 onMouseEnter={e => (e.currentTarget.style.backgroundColor = C.tableRowHover)}
                 onMouseLeave={e => (e.currentTarget.style.backgroundColor = i % 2 === 1 ? C.tableRowAlt : 'transparent')}
               >
@@ -569,7 +633,7 @@ function AirTable({ rows, title }: { rows: AirRow[]; title?: string }) {
 /* ─── Weather table ──────────────────────────────────────────── */
 type WeatherSortKey = keyof WeatherRow;
 
-function WeatherTable({ rows, title }: { rows: WeatherRow[]; title?: string }) {
+function WeatherTable({ rows, title, onSelect }: { rows: WeatherRow[]; title?: string; onSelect?: (row: WeatherRow) => void }) {
   const { sortKey, sortDir, toggle } = useSortState<WeatherSortKey>('stationName');
   const sorted = useMemo(() => sortRows(rows, sortKey, sortDir), [rows, sortKey, sortDir]);
 
@@ -611,7 +675,12 @@ function WeatherTable({ rows, title }: { rows: WeatherRow[]; title?: string }) {
               <tr key={row.id} style={{
                 backgroundColor: i % 2 === 1 ? C.tableRowAlt : 'transparent',
                 transition: 'background-color 0.1s',
+                cursor: onSelect ? 'pointer' : undefined,
               }}
+                title={onSelect ? '點選查看 24 小時趨勢' : undefined}
+                tabIndex={onSelect ? 0 : undefined}
+                onClick={onSelect ? () => onSelect(row) : undefined}
+                onKeyDown={onSelect ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(row); } } : undefined}
                 onMouseEnter={e => (e.currentTarget.style.backgroundColor = C.tableRowHover)}
                 onMouseLeave={e => (e.currentTarget.style.backgroundColor = i % 2 === 1 ? C.tableRowAlt : 'transparent')}
               >
@@ -651,8 +720,22 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
+function LoadingState({ message }: { message: string }) {
+  return (
+    <div style={{
+      backgroundColor: 'rgba(255,255,255,0.60)',
+      border: `1px solid ${C.glassBorder}`,
+      borderRadius: 16, boxShadow: C.glassShadow,
+      padding: '48px 24px', marginBottom: 32,
+      display: 'flex', justifyContent: 'center',
+    }}>
+      <LoadingSpinner size={22} label={message} labelColor={C.muted} />
+    </div>
+  );
+}
+
 /* ─── Notice banner ──────────────────────────────────────────── */
-function Banner({ text, kind = 'info' }: { text: string; kind?: 'info' | 'warn' }) {
+function Banner({ text, kind = 'info', loading = false }: { text: string; kind?: 'info' | 'warn'; loading?: boolean }) {
   const color  = kind === 'warn' ? C.amber   : C.primary;
   const alpha  = kind === 'warn' ? C.amberAlpha  : C.primaryAlpha;
   const border = kind === 'warn' ? C.amberBorder : C.primaryBorder;
@@ -662,8 +745,47 @@ function Banner({ text, kind = 'info' }: { text: string; kind?: 'info' | 'warn' 
       backgroundColor: alpha, border: `1px solid ${border}`,
       color, fontSize: 13, fontWeight: 600,
     }}>
-      {text}
+      {loading ? <LoadingSpinner size={14} label={text} labelColor={color} /> : text}
     </div>
+  );
+}
+
+/* ─── 全部測站資料下載（過去 24 小時，CSV） ─────────────────── */
+function ExportControl() {
+  const [busy, setBusy] = useState(false);
+
+  const download = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch(`${API_BASE}/explorer/export?hours=24`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1]
+        ?? 'taoyuan_air_24h.csv';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      window.alert('下載失敗，請稍後再試。');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button type="button" onClick={download} disabled={busy}
+      title="下載全部來源、全部測站過去 24 小時的資料（CSV）"
+      style={{
+        height: 38, padding: '0 14px', borderRadius: 12, border: `1px solid ${C.primaryBorder}`,
+        fontSize: 13, fontWeight: 700, color: C.primary, backgroundColor: 'rgba(255,255,255,0.85)',
+        display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap',
+        cursor: busy ? 'wait' : 'pointer',
+      }}>
+      {busy ? <LoadingSpinner size={14} label="準備中…" labelColor={C.primary} /> : <><Download size={14} /> 下載資料</>}
+    </button>
   );
 }
 
@@ -679,7 +801,8 @@ export default function ExplorerPage() {
   const [moeStations, setMoeStations]     = useState<MoeStationData[]>([]);
   const [cwaMap, setCwaMap]               = useState<Map<string, { bundle: CwaWeatherBundle & { isFallback?: boolean }; region: string }>>(new Map());
   const [naqoCards, setNaqoCards]         = useState<NaqoCard[]>([]);
-  const [tydepCards, setTydepCards]        = useState<TydepCard[]>([]);
+  const [tydepAirCards, setTydepAirCards] = useState<TydepAirCard[]>([]);
+  const [tydepWeatherCards, setTydepWeatherCards] = useState<TydepWeatherCard[]>([]);
 
   // loading
   const [moeLoading, setMoeLoading]       = useState(true);
@@ -693,6 +816,19 @@ export default function ExplorerPage() {
   const [naqoError, setNaqoError]         = useState('');
   const [tydepError, setTydepError]       = useState('');
   const [tydepLatestAt, setTydepLatestAt] = useState<string | null>(null);
+  const [tsTarget, setTsTarget] = useState<TimeseriesTarget | null>(null);
+  const closeTimeseries = useCallback(() => setTsTarget(null), []);
+  const openAirTimeseries = useCallback((row: AirRow) => {
+    setTsTarget({ source: row.source, station: row.stationName, title: row.stationName });
+  }, []);
+  const openWeatherTimeseries = useCallback((row: WeatherRow) => {
+    // 氣象署以行政區查預報；環保局氣象站用站名查資料庫
+    if (row.source === '氣象署') {
+      setTsTarget({ source: row.source, station: row.region, title: `${row.stationName}（${row.region}）`, preferParam: 'temperature' });
+    } else {
+      setTsTarget({ source: row.source, station: row.stationName, title: row.stationName, preferParam: 'temperature' });
+    }
+  }, []);
 
   const regionOptions = SOURCE_REGION_OPTIONS[selectedSource] ?? REGIONS;
 
@@ -725,32 +861,25 @@ export default function ExplorerPage() {
     return () => ctrl.abort();
   }, []);
 
-  /* CWA — fan-out per district */
+  /* CWA — 後端每小時預先快取，一次拿齊全部行政區（地區篩選在下方 useMemo 處理） */
   useEffect(() => {
     const ctrl = new AbortController();
-    const districts = selectedRegion === DEFAULT_REGION ? CWA_REGION_OPTIONS : [selectedRegion];
-
-    setCwaLoading(true);
-    Promise.all(
-      districts.map(async district => {
-        const r = await fetch(`${API_BASE}/cwa?district=${encodeURIComponent(district)}`, { signal: ctrl.signal });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return { district, payload: await r.json() as CwaApiResponse };
-      })
-    )
-      .then(results => {
-        if (ctrl.signal.aborted) return;
+    fetch(`${API_BASE}/cwa/all`, { signal: ctrl.signal })
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<CwaAllApiResponse>; })
+      .then(r => {
         const next = new Map<string, { bundle: CwaWeatherBundle & { isFallback?: boolean }; region: string }>();
-        results.forEach(({ district, payload }) => {
+        Object.entries(r.data ?? {}).forEach(([district, payload]) => {
+          if (!payload?.data?.current) return; // 格式不對的行政區略過，不讓整頁壞掉
           next.set(district, { bundle: { ...payload.data, isFallback: payload.isFallback }, region: district });
         });
         setCwaMap(next);
-        if (results.some(r => r.payload.isFallback)) setCwaError('氣象署部分測站無資料，已略過。');
+        if (next.size === 0) setCwaError('氣象署目前無法取得資料。');
+        else if ([...next.values()].some(v => v.bundle.isFallback)) setCwaError('氣象署部分測站無資料，已略過。');
       })
       .catch(e => { if (e.name !== 'AbortError') setCwaError('氣象署資料載入失敗。'); })
       .finally(() => { if (!ctrl.signal.aborted) setCwaLoading(false); });
     return () => ctrl.abort();
-  }, [selectedRegion]);
+  }, []);
 
   /* TYDEP latest (48hr fallback) */
   useEffect(() => {
@@ -758,7 +887,8 @@ export default function ExplorerPage() {
     fetch(`${API_BASE}/explorer/tydep/latest?hours=48`, { signal: ctrl.signal })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<TydepLatestResponse>; })
       .then(r => {
-        setTydepCards(r.data);
+        setTydepAirCards(r.airData);
+        setTydepWeatherCards(r.weatherData);
         setTydepLatestAt(r.latestAt ?? null);
       })
       .catch(e => { if (e.name !== 'AbortError') setTydepError('環保局資料庫無法連線。'); })
@@ -779,15 +909,19 @@ export default function ExplorerPage() {
     let air: AirRow[] = [
       ...buildAirRowsFromMoe(moeStations),
       ...buildAirRowsFromNaqo(naqoCards),
-      ...buildAirRowsFromTydep(tydepCards),
+      ...buildAirRowsFromTydep(tydepAirCards),
     ];
-    let weather: WeatherRow[] = buildWeatherRowsFromCwa(cwaMap);
+    let weather: WeatherRow[] = [
+      ...buildWeatherRowsFromCwa(cwaMap),
+      ...buildWeatherRowsFromTydep(tydepWeatherCards),
+    ];
 
     // filter by source
     const showAir = selectedSource === DEFAULT_SOURCE
       || ['環境部', '桃園市環保局', '中大空品站'].includes(selectedSource);
     const showWeather = selectedSource === DEFAULT_SOURCE
-      || selectedSource === '氣象署';
+      || selectedSource === '氣象署'
+      || selectedSource === '桃園市環保局';
 
     if (selectedSource !== DEFAULT_SOURCE) {
       air     = air.filter(r => r.source === selectedSource);
@@ -810,7 +944,7 @@ export default function ExplorerPage() {
     }
 
     return { airRows: air, weatherRows: weather };
-  }, [moeStations, naqoCards, tydepCards, cwaMap, selectedSource, selectedRegion, searchText]);
+  }, [moeStations, naqoCards, tydepAirCards, tydepWeatherCards, cwaMap, selectedSource, selectedRegion, searchText]);
 
   /* ── Stats ── */
   const totalStations = airRows.length + weatherRows.length;
@@ -829,6 +963,7 @@ export default function ExplorerPage() {
 
 
   const isSplitView = selectedSource === DEFAULT_SOURCE;
+  const airLoading = moeLoading || naqoLoading || tydepLoading;
 
   /* ── Render ── */
   return (
@@ -901,45 +1036,48 @@ export default function ExplorerPage() {
             <span style={{ marginLeft: 'auto', fontSize: 13, color: C.muted, fontWeight: 600 }}>
               共 {totalStations} 筆
             </span>
+            <ExportControl />
           </div>
 
           {/* ── Banners ── */}
-          {loadingParts.length > 0 && <Banner text={`正在載入 ${loadingParts.join('、')} 資料…`} />}
+          {loadingParts.length > 0 && <Banner loading text={`正在載入 ${loadingParts.join('、')} 資料…`} />}
           {moeError   && <Banner text={moeError}    kind="warn" />}
           {cwaError   && <Banner text={cwaError}    kind="warn" />}
           {naqoError  && <Banner text={naqoError}   kind="warn" />}
           {tydepError && <Banner text={tydepError}  kind="warn" />}
-          {tydepLatestAt && tydepCards.length > 0 && (
+          {tydepLatestAt && (tydepAirCards.length > 0 || tydepWeatherCards.length > 0) && (
             <Banner text={`環保局資料截至 ${tydepLatestAt}（尚無即時傳輸，顯示歷史最新值）`} kind="info" />
           )}
+          <div style={{ fontSize: 12, color: C.hint, margin: '4px 0 12px' }}>點選任一測站，可查看 24 小時趨勢圖並下載資料。</div>
           {/* ── Tables ── */}
           {isSplitView ? (
             /* 全部來源：上下分兩張表 */
             <>
               {airRows.length > 0
-                ? <AirTable rows={airRows} title="空氣品質觀測" />
-                : <EmptyState message="目前無空氣品質資料" />
+                ? <AirTable rows={airRows} title="空氣品質觀測" onSelect={openAirTimeseries} />
+                : airLoading ? <LoadingState message="空氣品質資料載入中…" /> : <EmptyState message="目前無空氣品質資料" />
               }
               {weatherRows.length > 0
-                ? <WeatherTable rows={weatherRows} title="氣象觀測" />
-                : <EmptyState message="目前無氣象觀測資料" />
+                ? <WeatherTable rows={weatherRows} title="氣象觀測" onSelect={openWeatherTimeseries} />
+                : cwaLoading ? <LoadingState message="氣象資料載入中…" /> : <EmptyState message="目前無氣象觀測資料" />
               }
             </>
           ) : (
             /* 單一來源 */
             selectedSource === '氣象署' ? (
               weatherRows.length > 0
-                ? <WeatherTable rows={weatherRows} />
-                : <EmptyState message="目前無氣象觀測資料" />
+                ? <WeatherTable rows={weatherRows} onSelect={openWeatherTimeseries} />
+                : cwaLoading ? <LoadingState message="氣象資料載入中…" /> : <EmptyState message="目前無氣象觀測資料" />
             ) : (
               airRows.length > 0
-                ? <AirTable rows={airRows} />
-                : <EmptyState message="目前無空氣品質資料" />
+                ? <AirTable rows={airRows} onSelect={openAirTimeseries} />
+                : airLoading ? <LoadingState message="空氣品質資料載入中…" /> : <EmptyState message="目前無空氣品質資料" />
             )
           )}
 
         </div>
       </div>
+      {tsTarget && <StationTimeseriesModal target={tsTarget} onClose={closeTimeseries} />}
     </AuthGuard>
   );
 }
