@@ -1,39 +1,36 @@
 ---
-title: Taoyuan Air 登入功能完整設置指南與其他更新
+title: Taoyuan Air 登入功能完整設置指南
 
 ---
 
-> **文件定位（2026-06-22 更新）**
+> **文件定位（2026-12-09 更新）**
 >
 > 本文件只保留登入/登出功能、使用者資料表遷移與 FastAPI 設置紀錄。
 > Web 前端環境變數、啟動方式與數據檢索目前狀態，請以
-> `frontend-web/README.md` 為準。
->
-> 舊內容中的 `frontend-web/.env` 已不再作為主要設定方式；
-> 現在統一使用 `frontend-web/.env.local`。
-
-此分支除新增登出登入功能，也同時新增首頁dashboard的天氣卡片以及調整pm2.5趨勢條
-
-</br>
-
-## 20260618 20:09更新
-1. `frontend-web/.env.local`
-需新增cwa api key (NEXT_PUBLIC_CWA_API_KEY)
+> `README.md` 為準。
 
 
-2. 修改資料庫結構: 把age_range移除，新增birth_date
-若已經跑過sql，須執行
+## 歷史更新紀錄
+
+### 2026-06-18 更新
+
+修改資料庫結構: 把 age_range 移除，新增 birth_date
+
+若已經跑過 sql，須執行：
 ```bash
-# 移除age_range
+# 新增 birth_date
 docker exec -i taoyuan-air-db psql -U taoyuan_user -d taoyuan_air -c "ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date DATE;"
 
-# 新增birth_date
-docker exec -i taoyuan-air-db psql -U taoyuan_user -d taoyuan_air -c "ALTER TABLE users DROP COLUMN age_range;"
-
-# 還是其實可以兩個一起
+# 移除 age_range
+docker exec -i taoyuan-air-db psql -U taoyuan_user -d taoyuan_air -c "ALTER TABLE users DROP COLUMN IF EXISTS age_range;"
 ```
 
-</br></br>
+### 2026-11 更新
+- API keys 移到後端，前端不再使用 `NEXT_PUBLIC_CWA_API_KEY`、`NEXT_PUBLIC_MOE_API_KEY`
+- 後端新增 `gov_cache` 機制，每小時預先抓取政府 API 資料
+- 新增健康防護頁、儀器觀測頁
+
+
 
 # 完整操作指南
 
@@ -43,13 +40,13 @@ docker exec -i taoyuan-air-db psql -U taoyuan_user -d taoyuan_air -c "ALTER TABL
 3. 步驟二：資料庫腳本
 4. 步驟三：啟動與測試
 
-</br></br>
+
 
 ## 1. 最終資料夾結構
 
 ```
 taoyuan-air/
-├── backend/                          ← 全新建立
+├── backend/
 │   ├── app/
 │   │   ├── __init__.py
 │   │   ├── main.py
@@ -64,42 +61,66 @@ taoyuan-air/
 │   │   ├── routers/
 │   │   │   ├── __init__.py
 │   │   │   ├── auth.py
-│   │   │   └── user.py
-│   │   └── core/
+│   │   │   ├── user.py
+│   │   │   ├── moe.py          # 環境部 API（快取）
+│   │   │   ├── cwa.py          # 氣象署 API（快取）
+│   │   │   └── ...             # 其他路由
+│   │   ├── core/
+│   │   │   ├── __init__.py
+│   │   │   ├── security.py
+│   │   │   └── deps.py
+│   │   └── services/
 │   │       ├── __init__.py
-│   │       ├── security.py
-│   │       └── deps.py
+│   │       ├── gov_cache.py    # 政府 API 快取服務
+│   │       ├── naqo_client.py
+│   │       └── naqo_quality.py
+│   ├── api_cache/              # 政府 API 快取檔案（不進 git）
+│   │   └── gov_api_cache.json
 │   ├── requirements.txt
-│   └── .env                          ← 自行建立
+│   └── .env                     # 自行建立（不進 git）
 │
 ├── database/
-│   └── auth_schema.sql               ← 新增
+│   ├── auth_schema.sql          # 使用者帳號、refresh_tokens
+│   └── ...                      # 其他 schema
 │
 ├── frontend-web/
 │   └── src/
 │       ├── app/
-│       │   ├── (auth)/               ← 新增 route group
+│       │   ├── (auth)/          # 認證 route group
 │       │   │   ├── login/
-│       │   │   │   └── page.tsx      ← 新增
+│       │   │   │   └── page.tsx
 │       │   │   └── register/
-│       │   │       └── page.tsx      ← 新增
+│       │   │       └── page.tsx
+│       │   ├── dashboard/
+│       │   ├── map/
+│       │   ├── explorer/
+│       │   ├── health/          # 健康防護頁
+│       │   ├── instruments/     # 儀器觀測頁
+│       │   ├── events/
+│       │   ├── notifications/
 │       │   ├── settings/
-│       │   │   └── page.tsx          ← 修改
-│       │   └── layout.tsx            ← 修改
-│       ├── lib/                      ← 新增
+│       │   │   └── page.tsx     # 修改
+│       │   └── layout.tsx       # 修改
+│       ├── components/
+│       │   ├── auth/
+│       │   │   └── AuthGuard.tsx
+│       │   └── ...
+│       ├── lib/
 │       │   ├── auth-context.tsx
 │       │   ├── api-client.ts
 │       │   └── auth-utils.ts
-│       └── middleware.ts             ← 新增（專案根層 src/）
+│       └── middleware.ts        # 路由保護（專案根層 src/）
 ```
 
-</br></br>
+
 
 ## 2. 步驟一：安裝依賴
 
+確保資料夾結構存在：
 
 ```bash
-mkdir -p backend/app/models backend/app/schemas backend/app/routers backend/app/core
+mkdir -p backend/app/models backend/app/schemas backend/app/routers backend/app/core backend/app/services
+mkdir -p backend/api_cache
 ```
 
 **`backend/requirements.txt`** 內容：
@@ -108,6 +129,7 @@ mkdir -p backend/app/models backend/app/schemas backend/app/routers backend/app/
 fastapi==0.115.5
 uvicorn[standard]==0.32.1
 sqlalchemy==2.0.36
+greenlet==3.1.1
 asyncpg==0.30.0
 alembic==1.14.0
 python-jose[cryptography]==3.3.0
@@ -117,8 +139,12 @@ pydantic[email]==2.10.3
 pydantic-settings==2.6.1
 python-dotenv==1.0.1
 httpx==0.28.1
-bcrypt<4
+bcrypt==4.0.1
+pandas==2.2.3
+numpy==1.26.4
 ```
+
+安裝步驟：
 
 ```bash
 cd backend
@@ -132,7 +158,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-</br></br>
+
 
 ## 3. 步驟二：資料庫腳本
 
@@ -197,23 +223,36 @@ CREATE TRIGGER trigger_users_updated_at
 # 確保 docker-compose 已啟動
 docker-compose up -d
 
-# 執行 SQL
+# 執行 SQL（將 <你的POSTGRES_USER> 替換為實際使用者名稱）
 docker exec -i taoyuan-air-db psql -U <你的POSTGRES_USER> -d taoyuan_air < database/auth_schema.sql
 ```
 
-</br></br>
 
-## 4. 步驟三：FastAPI 後端
 
-### `backend/.env`（自行建立）
+## 4. 步驟三：FastAPI 後端設定
 
+### `backend/.env`
 ```env
+# 資料庫連線（依實際設定調整）
 DATABASE_URL=postgresql+asyncpg://你的USER:你的PASSWORD@localhost:5432/taoyuan_air
+
+# JWT 設定
 SECRET_KEY=請換成一個至少64字元的隨機字串
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=7
+
+# CORS
 FRONTEND_URL=http://localhost:3000
+
+# Cookie 設定（本機開發）
+COOKIE_SECURE=false
+COOKIE_SAMESITE=lax
+COOKIE_PATH=/
+
+# 政府 API Key（可選，未設定時使用模擬資料）
+MOE_API_KEY=
+CWA_API_KEY=
 ```
 
 產生隨機 SECRET_KEY：
@@ -222,7 +261,6 @@ FRONTEND_URL=http://localhost:3000
 python -c "import secrets; print(secrets.token_hex(64))"
 ```
 
-</br></br>
 
 ## 4. 步驟三：啟動與測試
 
@@ -241,7 +279,9 @@ source venv/bin/activate  # 或 Windows: venv\Scripts\activate
 uvicorn app.main:app --reload --port 8001
 
 # 4. 啟動 Next.js（另開 terminal）
-npm run web
+cd frontend-web
+npm install  # 首次需要
+npm run dev
 ```
 
 ### 驗證 API 正常運作
@@ -251,16 +291,27 @@ npm run web
 curl http://localhost:8001/health
 
 # 查看 API 文件
-open http://localhost:8001/docs
+open http://localhost:8001/docs   # macOS
+# 或在瀏覽器開啟 http://localhost:8001/docs
 ```
 
 ### 安全測試（在瀏覽器）
 
+1. 直接前往 `http://localhost:3000/map` → 應跳轉到 `/auth/login`
+2. 直接前往 `http://localhost:3000/dashboard` → 應正常顯示（訪客可看）
+3. 註冊新帳號 → 應成功並自動登入
+4. 輸入錯誤密碼登入 → 應顯示「電子郵件或密碼錯誤」
+5. 正確登入後前往 `/map` → 應正常顯示
+6. 在 Settings 修改通知偏好，儲存後登出再登入 → 設定應保留
+7. 在 Settings 修改密碼，用新密碼重新登入 → 應成功
+
+### 檢查快取狀態
+
+```bash
+# 查看 gov_cache 快取檔案
+cat backend/api_cache/gov_api_cache.json | python -m json.tool
+
+# 查看快取時間
+cat backend/api_cache/gov_api_cache.json | grep -E '"cachedAt"|"dataTime"'
 ```
-1. 直接前往 http://localhost:3000/map  → 應跳轉到 /auth/login
-2. 直接前往 http://localhost:3000/dashboard → 應正常顯示（訪客可看）
-3. 輸入錯誤密碼登入 → 應顯示「電子郵件或密碼錯誤」
-4. 正確登入後前往 /map → 應正常顯示
-5. 在 Settings 修改通知偏好，儲存後登出再登入 → 設定應保留
-6. 在 Settings 修改密碼，用新密碼重新登入 → 應成功
-```
+

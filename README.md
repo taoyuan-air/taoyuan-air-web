@@ -57,35 +57,13 @@ cp .env.example .env
 
 # 複製 Mobile 環境變數
 cp frontend-mobile/.env.example frontend-mobile/.env
-```
 
-Web 端使用 `frontend-web/.env.local`。如果尚未建立，可依照 `frontend-web/.env.example` 新增：
-
-```bash
+# 複製 web 環境變數
 cp frontend-web/.env.example frontend-web/.env.local
-```
 
-編輯環境變數檔案：
+# 複製 backend 環境變數
+cp backend/.env.example backend/.env
 
-```env
-# .env
-POSTGRES_USER=your_username
-POSTGRES_PASSWORD=your_password
-POSTGRES_DB=taoyuan_air
-```
-
-```env
-# frontend-web/.env.local
-NEXT_PUBLIC_API_BASE=your_api_key_here
-NEXT_PUBLIC_WINDY_API_KEY=your_windy_api_key_here
-NEXT_PUBLIC_TGOS_API_KEY=your_tgos_api_key_here
-```
-
-```env
-# frontend-mobile/.env
-NEXT_PUBLIC_API_BASE=your_api_key_here
-EXPO_PUBLIC_CWA_API_KEY=your_cwa_api_key_here
-EXPO_PUBLIC_TGOS_API_KEY=your_TGOS_api_key_here
 ```
 
 #### 2. 安裝依賴
@@ -116,26 +94,22 @@ scripts\check_db.bat
 
 #### 4. 啟動 FastAPI Backend
 
-Data Explorer 的歷史資料查詢，以及 MOE、CWA 即時資料都需要 FastAPI backend（port 8001）。
+Data Explorer 的歷史資料查詢，以及 MOE、CWA、NAQO 即時資料都需要 FastAPI backend（port 8001）。
 
 ```bash
 cd backend
 python -m venv .venv
 source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-pip install greenlet          # SQLAlchemy async 需要
 
 # 啟動（開發模式）
 uvicorn app.main:app --reload --port 8001
 ```
 
-確認 `backend/.env` 內容（依 docker-compose 預設值）：
-
-```env
-DATABASE_URL=postgresql+asyncpg://你的USER:你的PASSWORD@localhost:5432/taoyuan_air
-MOE_API_KEY=your_moe_api_key_here
-CWA_API_KEY=your_cwa_api_key_here
-```
+**gov_cache 快取機制**：
+- 後端啟動後會自動每小時預先抓取 MOE、CWA 即時資料
+- 快取檔存放在 `backend/api_cache/gov_api_cache.json`
+- 失敗時保留上一次成功的資料，不會被空結果覆蓋
 
 #### 5. 啟動 Web 應用
 
@@ -183,18 +157,18 @@ npm run web --prefix frontend-mobile
 
 ### 重構後模組
 
-- **frontend-web/** - Next.js Web 端，包含空氣總覽、監測地圖、資料檢索、事件記錄、警報通知與設定頁面。
+- **frontend-web/** - Next.js Web 端，包含即時空品、互動地圖、測站列表、事件記錄、健康防護、通知與設定頁面。
 - **frontend-mobile/** - Expo / React Native 手機端，保留行動裝置瀏覽與 Expo Go 測試流程。
-- **shared/** - Web 與 Mobile 共用的 API client、mock data、types、store 與 constants。
+- **shared/** - Web 與 Mobile 共用的 API client、types、store 與 constants。
 
 ### Shared 使用方式
 
 `shared/` 集中放置跨平台邏輯：
 
-- `shared/src/api/` - MOE、CWA、TYDEP、事件與警報相關 API / mock data
+- `shared/src/api/` - MOE、CWA、TYDEP、事件與健康相關 API
 - `shared/src/types/` - 共用 TypeScript 型別
 - `shared/src/store/` - Zustand store
-- `shared/src/constants/` - 桃園行政區、靜態空品資料與共用常數
+- `shared/src/constants/` - 共用常數
 
 `frontend-web` 透過 `@shared/*` alias 引用共用模組。  
 `frontend-mobile` 透過 `src/api`、`src/store`、`src/types` wrapper 轉接到 `shared/`，並由 `metro.config.js` 設定 Metro 讀取 repo 內的 shared package。
@@ -236,33 +210,6 @@ docker-compose down
 docker-compose down -v
 ```
 
-### 資料匯入與轉換
-
-```bash
-# 匯入 MOE 測站
-python scripts\import_moe_stations.py
-
-# 匯入 CWA 測站
-python scripts\import_cwa_stations.py
-
-# MOE 月資料補正（history 覆蓋 realtime）
-python scripts\update_moe_monthly.py
-
-# CWA 月資料補正（history 覆蓋 realtime）
-python scripts\update_cwa_monthly.py
-
-# 匯入 TYDEP 測站
-python scripts\import_tydep_stations.py
-
-# 匯入 UAV 無人機剖面
-python scripts\import_iop_uas.py
-
-# 匯入 WindLidar 風光達
-python scripts\import_iop_wind_lidar.py
-
-# 匯入 TEDS 點源資料
-python scripts\import_teds_point.py
-```
 
 Python 匯入工具的依賴可參考：
 
