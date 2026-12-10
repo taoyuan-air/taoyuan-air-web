@@ -288,15 +288,19 @@ export default function HealthPage() {
     if (isMobile) return;
     const el = aqiBoxRef.current;
     if (!el) return;
-    el.style.height = 'auto';
-    const h = el.offsetHeight;
-    if (h > maxHeightRef.current) {
-      maxHeightRef.current = h;
-      setAqiBoxHeight(h);
-    } else {
-      el.style.height = `${maxHeightRef.current}px`;
-    }
-  }, [displayLevelId, isMobile]);
+    
+    // 使用 requestAnimationFrame 確保 DOM 完全渲染後再測量
+    requestAnimationFrame(() => {
+      el.style.height = 'auto';
+      const h = el.offsetHeight;
+      if (h > maxHeightRef.current) {
+        maxHeightRef.current = h;
+        setAqiBoxHeight(h);
+      } else {
+        el.style.height = `${maxHeightRef.current}px`;
+      }
+    });
+  }, [displayLevelId, isMobile, hasData]);
 
   /* ── 污染物數值 ──────────────────────────────────────── */
   const liveStation = useMemo(() => {
