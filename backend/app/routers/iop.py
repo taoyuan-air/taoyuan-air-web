@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.deps import get_current_user
 from ..database import get_db
 from ..schemas.iop import (
     AerosolSample, AerosolTable, HgSample, HgTable, IOPSummary, IOPVariable, LCSRow, LCSSite, LCSTable,
@@ -28,7 +29,9 @@ _IOP_DIR: dict[str, str] = {
     "IOP2": "iop2",
 }
 
-router = APIRouter(prefix="/iop", tags=["iop"])
+# 整個 /api/iop/*（含表格 JSON 與 CSV 下載）都要求登入：
+# 這些端點每次請求都會跑全量 DB 查詢，是最容易被直接打的重端點。
+router = APIRouter(prefix="/iop", tags=["iop"], dependencies=[Depends(get_current_user)])
 
 # ── IOP 清單 in-memory cache ──────────────────────────────────────────────────
 _IOP_LIST_TTL   = 10 * 60   # 10 分鐘

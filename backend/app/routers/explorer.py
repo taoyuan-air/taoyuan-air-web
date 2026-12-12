@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.deps import get_current_user
 from ..database import get_db
+from ..models.user import User
 
 router = APIRouter(prefix="/explorer", tags=["explorer"])
 
@@ -401,6 +403,7 @@ async def get_tydep_latest(
 async def get_history(
     days: int = Query(default=7, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     records = []
     errors: Dict[str, str] = {}
