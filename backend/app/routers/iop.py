@@ -6,12 +6,13 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.deps import get_current_user
+from ..core.limiter import limiter
 from ..database import get_db
 from ..schemas.iop import (
     AerosolSample, AerosolTable, HgSample, HgTable, IOPSummary, IOPVariable, LCSRow, LCSSite, LCSTable,
@@ -203,7 +204,8 @@ async def _load_table(
 
 
 @router.get("", response_model=list[IOPSummary])
-async def list_iops(db: AsyncSession = Depends(get_db)):
+@limiter.limit("30/minute")
+async def list_iops(request: Request, db: AsyncSession = Depends(get_db)):
     """IOP 清單，附各類 VOCs 採樣罐數、氣膠化學濾紙數、微型感測器測站數、大氣汞採樣天數、風光達資料天數。"""
     global _iop_list_cache
     now = time.time()
@@ -271,7 +273,9 @@ async def get_vocs(
 
 
 @router.get("/{iop_id}/vocs.csv")
+@limiter.limit("10/minute")
 async def download_vocs_csv(
+    request: Request,
     iop_id: str,
     sampling_type: Optional[Literal["trigger", "uav"]] = Query(None),
     site: Optional[str] = Query(None),
@@ -379,7 +383,9 @@ async def get_aerosol(
 
 
 @router.get("/{iop_id}/aerosol.csv")
+@limiter.limit("10/minute")
 async def download_aerosol_csv(
+    request: Request,
     iop_id: str,
     pm_size: Optional[Literal["PM2.5", "PM1"]] = Query(None),
     site: Optional[str] = Query(None),
@@ -487,7 +493,9 @@ async def get_lcs(
 
 
 @router.get("/{iop_id}/lcs.csv")
+@limiter.limit("10/minute")
 async def download_lcs_csv(
+    request: Request,
     iop_id: str,
     site: Optional[str] = Query(None),
     variables: Optional[str] = Query(None),
@@ -586,7 +594,9 @@ async def get_hg(
 
 
 @router.get("/{iop_id}/hg.csv")
+@limiter.limit("10/minute")
 async def download_hg_csv(
+    request: Request,
     iop_id: str,
     site: Optional[str] = Query(None),
     variables: Optional[str] = Query(None),

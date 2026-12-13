@@ -1,10 +1,12 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.deps import get_current_user
+from ..core.limiter import limiter
 from ..database import get_db
 
 
@@ -23,11 +25,16 @@ class TEDSPointResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-router = APIRouter(prefix="/teds-points", tags=["teds-points"])
+router = APIRouter(
+    prefix="/teds-points",
+    tags=["teds-points"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("", response_model=list[TEDSPointResponse])
-async def list_teds_points(db: AsyncSession = Depends(get_db)):
+@limiter.limit("30/minute")
+async def list_teds_points(request: Request, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         text(
             "SELECT station_id, c_no, comp_nam, latitude, longitude, stack_height "

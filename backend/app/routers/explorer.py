@@ -2,11 +2,12 @@ from decimal import Decimal
 import re
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.deps import get_current_user
+from ..core.limiter import limiter
 from ..database import get_db
 from ..models.user import User
 
@@ -192,9 +193,12 @@ async def _fetch_cwa_history(db: AsyncSession, days: int) -> List[Dict[str, Any]
 
 
 @router.get("/tydep/latest")
+@limiter.limit("30/minute")
 async def get_tydep_latest(
+    request: Request,
     hours: int = Query(default=48, ge=1, le=168),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     回傳環保局（桃園市環保局）測站最近一次觀測資料（空品 + 氣象）。
@@ -400,7 +404,9 @@ async def get_tydep_latest(
 
 
 @router.get("/history")
+@limiter.limit("20/minute")
 async def get_history(
+    request: Request,
     days: int = Query(default=7, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),

@@ -15,10 +15,11 @@ from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from ..config import settings
+from ..core.limiter import limiter
 from ..core.ssl_utils import make_gov_ssl_context
 
 router = APIRouter(tags=["cwa"])
@@ -426,7 +427,8 @@ def latest_obs_time(all_bundles: Dict[str, dict]) -> Optional[str]:
 # ─── Endpoints ───────────────────────────────────────────────────────
 
 @router.get("/cwa/all")
-async def get_cwa_all():
+@limiter.limit("120/minute")
+async def get_cwa_all(request: Request):
     """所有行政區一次回傳（測站列表用），資料來自每小時預先抓好的快取"""
     from ..services.gov_cache import gov_cache
 
@@ -439,7 +441,8 @@ async def get_cwa_all():
 
 
 @router.get("/cwa")
-async def get_cwa(district: str = Query("中壢區", max_length=10)):
+@limiter.limit("120/minute")
+async def get_cwa(request: Request, district: str = Query("中壢區", max_length=10)):
     from ..services.gov_cache import gov_cache
 
     # 0) 只接受桃園市已知的行政區；其他一律 400，

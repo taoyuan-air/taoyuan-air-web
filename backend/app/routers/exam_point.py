@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.deps import get_current_user
+from ..core.limiter import limiter
 from ..database import get_db
 
 
@@ -19,11 +21,16 @@ class ExamPointResponse(BaseModel):
     note: str | None = None
 
 
-router = APIRouter(prefix="/exam-points", tags=["exam-points"])
+router = APIRouter(
+    prefix="/exam-points",
+    tags=["exam-points"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("", response_model=list[ExamPointResponse])
-async def list_exam_points(db: AsyncSession = Depends(get_db)):
+@limiter.limit("30/minute")
+async def list_exam_points(request: Request, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         text(
             "SELECT DISTINCT s.source_id, s.ems_no, s.fac_name, s.emi_chimney, s.latitude, s.longitude "
