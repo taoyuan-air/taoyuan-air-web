@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, Cookie, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +12,7 @@ from ..schemas.user import UserRegister, UserLogin, UserPublic, TokenResponse
 from ..core.security import (
     hash_password, verify_password,
     create_access_token, create_refresh_token, hash_token,
+    decode_access_token,
 )
 from ..config import settings
 
@@ -24,6 +25,20 @@ COOKIE_OPTS = dict(
     secure=settings.COOKIE_SECURE,
     path=settings.COOKIE_PATH,
 )
+
+# Access token 黑名單（已登出但尚未到期的 token jti/sub+exp hash）
+# 重啟後清空，殘留風險等於 ACCESS_TOKEN_EXPIRE_MINUTES 分鐘內的舊 token
+_revoked_access_tokens: set[str] = set()
+
+
+def _revoke_access_token(token: str) -> None:
+    """把 access token 加入黑名單，直到它自然到期。"""
+    _revoked_access_tokens.add(token)
+
+
+def is_access_token_revoked(token: str) -> bool:
+    return token in _revoked_access_tokens
+
 
 @router.post("/register", response_model=UserPublic, status_code=201)
 async def register(body: UserRegister, db: AsyncSession = Depends(get_db)):
@@ -52,10 +67,38 @@ async def login(body: UserLogin, response: Response, db: AsyncSession = Depends(
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
 
-    if not user or not verify_password(body.password, user.hashed_password):
+    if not user:
         raise HTTPException(status_code=401, detail="電子郵件或密碼錯誤")
+
+    now = datetime.now(timezone.utc)
+
+    # 檢查是否還在鎖定期
+    if user.locked_until and user.locked_until > now:
+        remaining = int((user.locked_until - now).total_seconds() / 60) + 1
+        raise HTTPException(
+            status_code=429,
+            detail=f"登入失敗次數過多，帳號已鎖定，請 {remaining} 分鐘後再試",
+        )
+
+    if not verify_password(body.password, user.hashed_password):
+        user.failed_login_count = (user.failed_login_count or 0) + 1
+        if user.failed_login_count >= settings.LOGIN_MAX_ATTEMPTS:
+            user.locked_until = now + timedelta(minutes=settings.LOGIN_LOCKOUT_MINUTES)
+            user.failed_login_count = 0
+            await db.commit()
+            raise HTTPException(
+                status_code=429,
+                detail=f"登入失敗次數過多，帳號已鎖定 {settings.LOGIN_LOCKOUT_MINUTES} 分鐘",
+            )
+        await db.commit()
+        raise HTTPException(status_code=401, detail="電子郵件或密碼錯誤")
+
     if not user.is_active:
         raise HTTPException(status_code=403, detail="帳號已停用")
+
+    # 登入成功，重置失敗計數
+    user.failed_login_count = 0
+    user.locked_until = None
 
     access_token = create_access_token(str(user.id))
     raw_refresh, refresh_hash, expires = create_refresh_token()
@@ -64,7 +107,7 @@ async def login(body: UserLogin, response: Response, db: AsyncSession = Depends(
     await db.execute(
         delete(RefreshToken).where(
             RefreshToken.user_id == user.id,
-            RefreshToken.expires_at < datetime.now(timezone.utc),
+            RefreshToken.expires_at < now,
         )
     )
 
@@ -109,7 +152,16 @@ async def refresh(response: Response, refresh_token: str = Cookie(default=None),
 
 
 @router.post("/logout")
-async def logout(response: Response, refresh_token: str = Cookie(default=None), db: AsyncSession = Depends(get_db)):
+async def logout(
+    response: Response,
+    access_token: str = Cookie(default=None),
+    refresh_token: str = Cookie(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    # 把當前 access token 加入黑名單，讓它在剩餘效期內也無法使用
+    if access_token:
+        _revoke_access_token(access_token)
+
     if refresh_token:
         token_hash = hash_token(refresh_token)
         await db.execute(delete(RefreshToken).where(RefreshToken.token_hash == token_hash))
