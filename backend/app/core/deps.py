@@ -20,6 +20,10 @@ async def get_current_user(
     if not access_token:
         raise credentials_exc
 
+    from ..routers.auth import is_access_token_revoked
+    if is_access_token_revoked(access_token):
+        raise credentials_exc
+
     user_id_str = decode_access_token(access_token)
     if not user_id_str:
         raise credentials_exc

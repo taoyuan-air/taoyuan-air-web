@@ -1,11 +1,11 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, Cookie
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, delete
 
 from ..database import get_db
-from ..models.user import User
+from ..models.user import User, RefreshToken
 from ..schemas.user import (
     UserPublic, UserUpdateSecurity, UserUpdateHealth, UserUpdateNotifications, UserUpdateProfile
 )
@@ -19,6 +19,8 @@ router = APIRouter(prefix="/users", tags=["users"])
 @router.patch("/me/security", response_model=UserPublic)
 async def update_security(
     body: UserUpdateSecurity,
+    response: Response,
+    access_token: str = Cookie(default=None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -32,6 +34,20 @@ async def update_security(
             raise HTTPException(status_code=400, detail="目前密碼不正確")
         current_user.hashed_password = hash_password(body.new_password)
         current_user.password_changed_at = datetime.now(timezone.utc)
+
+        # 撤銷所有 refresh token（踢掉其他裝置）
+        await db.execute(
+            delete(RefreshToken).where(RefreshToken.user_id == current_user.id)
+        )
+
+        # 把當前 access token 加入黑名單
+        if access_token:
+            from ..routers.auth import _revoke_access_token
+            _revoke_access_token(access_token)
+
+        # 清除 cookie，讓前端重新登入
+        response.delete_cookie("access_token", path=settings.COOKIE_PATH, samesite=settings.COOKIE_SAMESITE, secure=settings.COOKIE_SECURE)
+        response.delete_cookie("refresh_token", path=settings.COOKIE_PATH, samesite=settings.COOKIE_SAMESITE, secure=settings.COOKIE_SECURE)
 
     await db.flush()
     await db.refresh(current_user)

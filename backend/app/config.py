@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     COOKIE_SAMESITE: str = "lax"
     COOKIE_PATH: str = "/"
 
+    LOGIN_MAX_ATTEMPTS: int = 10
+    LOGIN_LOCKOUT_MINUTES: int = 10
+
     NAQO_SUPABASE_URL: Optional[str] = None
     NAQO_SUPABASE_ANON_KEY: Optional[str] = None
     NAQO_SUPABASE_TABLE: str = "min60"

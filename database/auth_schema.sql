@@ -19,10 +19,12 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at          TIMESTAMPTZ DEFAULT NOW(),
     password_changed_at TIMESTAMPTZ DEFAULT NOW(),
     has_elderly         BOOLEAN DEFAULT FALSE,
-    has_child           BOOLEAN DEFAULT FALSE
+    has_child           BOOLEAN DEFAULT FALSE,
+    failed_login_count  INTEGER NOT NULL DEFAULT 0,
+    locked_until        TIMESTAMPTZ
 );
 
--- Refresh Token 表
+-- Refresh Token 表（user_id 有外鍵，刪帳號時 CASCADE 自動清除）
 CREATE TABLE IF NOT EXISTS refresh_tokens (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -47,3 +49,10 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trigger_users_updated_at
     BEFORE UPDATE ON users
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================================
+-- Migration：若資料庫已存在，執行以下語句補齊新欄位
+-- ============================================================
+-- ALTER TABLE users
+--     ADD COLUMN IF NOT EXISTS failed_login_count INTEGER NOT NULL DEFAULT 0,
+--     ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
