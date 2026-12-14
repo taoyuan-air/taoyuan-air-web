@@ -1,15 +1,22 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
+from ..core.deps import get_current_user
+from ..core.limiter import limiter
 from ..database import get_db
 from ..schemas.uav import FlightSummary, ProfileRow
 
-router = APIRouter(prefix="/uav", tags=["uav"])
+router = APIRouter(
+    prefix="/uav",
+    tags=["uav"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("/flights", response_model=list[FlightSummary])
-async def list_flights(db: AsyncSession = Depends(get_db)):
+@limiter.limit("30/minute")
+async def list_flights(request: Request, db: AsyncSession = Depends(get_db)):
     """回傳所有飛行任務清單。"""
     result = await db.execute(
         text(
@@ -22,7 +29,8 @@ async def list_flights(db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/profile/{flight_id}", response_model=list[ProfileRow])
-async def get_profile(flight_id: str, db: AsyncSession = Depends(get_db)):
+@limiter.limit("30/minute")
+async def get_profile(flight_id: str, request: Request, db: AsyncSession = Depends(get_db)):
     """回傳單次飛行任務的垂直剖面資料。"""
     # 先確認 flight_id 存在，避免 SQL injection 也讓錯誤更明確
     check = await db.execute(

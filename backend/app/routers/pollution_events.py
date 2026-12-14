@@ -2,14 +2,20 @@ import time
 from datetime import date
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.deps import get_current_user
+from ..core.limiter import limiter
 from ..database import get_db
 
-router = APIRouter(prefix="/pollution-events", tags=["pollution-events"])
+router = APIRouter(
+    prefix="/pollution-events",
+    tags=["pollution-events"],
+    dependencies=[Depends(get_current_user)],
+)
 
 Pollutant = Literal["O3", "PM2.5"]
 Season = Literal["春季", "夏季", "秋季", "冬季"]
@@ -51,7 +57,9 @@ def _cached(key: str):
 
 
 @router.get("", response_model=PollutionEventsResponse)
+@limiter.limit("30/minute")
 async def list_pollution_events(
+    request: Request,
     pollutant: Optional[Pollutant] = Query(None, description="O3 或 PM2.5；不填 = 全部"),
     year: Optional[int] = Query(None, ge=2000, le=2100, description="依開始日期的年份"),
     season: Optional[Season] = Query(None, description="春季 / 夏季 / 秋季 / 冬季"),
@@ -116,7 +124,8 @@ async def list_pollution_events(
 
 
 @router.get("/years", response_model=list[int])
-async def list_event_years(db: AsyncSession = Depends(get_db)):
+@limiter.limit("30/minute")
+async def list_event_years(request: Request, db: AsyncSession = Depends(get_db)):
     hit = _cached("years")
     if hit is not None:
         return hit

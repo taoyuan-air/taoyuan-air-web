@@ -21,15 +21,21 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
+from ..core.deps import get_current_user
+from ..core.limiter import limiter
 from ..database import get_db
 from ..schemas.wind_lidar import PlotDataResponse, PanelData, StationResponse
 
-router = APIRouter(prefix="/wind-lidar", tags=["wind-lidar"])
+router = APIRouter(
+    prefix="/wind-lidar",
+    tags=["wind-lidar"],
+    dependencies=[Depends(get_current_user)],
+)
 
 TW_OFFSET = timedelta(hours=8)
 
@@ -151,7 +157,8 @@ def _build_2d_grid(
 # ── 端點：取得可用測站與日期清單 ─────────────────────────────────────────────
 
 @router.get("/stations")
-async def list_stations(db: AsyncSession = Depends(get_db)):
+@limiter.limit("30/minute")
+async def list_stations(request: Request, db: AsyncSession = Depends(get_db)):
     """
     回傳所有測站及其有資料的台灣日期清單。
 
@@ -206,7 +213,9 @@ async def list_stations(db: AsyncSession = Depends(get_db)):
 # ── 端點：取得指定測站/日期的 plot data ──────────────────────────────────────
 
 @router.get("/plot-data")
+@limiter.limit("20/minute")
 async def get_plot_data(
+    request: Request,
     station:   str   = Query(..., description="測站 ID，例如 TMA_328"),
     date:      str   = Query(..., description="日期 YYYY-MM-DD（台灣時間）"),
     panels:    str   = Query(default="wind_direction,vertical_wind,wind_speed,turbulence,cnr",

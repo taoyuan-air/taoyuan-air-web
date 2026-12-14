@@ -12,10 +12,11 @@ from typing import Any, List, Optional
 from urllib.parse import quote, urlencode
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from ..config import settings
+from ..core.limiter import limiter
 from ..core.ssl_utils import make_gov_ssl_context
 
 router = APIRouter(tags=["moe"])
@@ -115,7 +116,8 @@ async def fetch_moe_stations(key: Optional[str]) -> List[dict]:
 
 
 @router.get("/moe")
-async def get_moe():
+@limiter.limit("120/minute")
+async def get_moe(request: Request):
     """資料來自每小時預先抓好的快取（services/gov_cache.py），抓不到時沿用上一次成功的資料"""
     from ..services.gov_cache import gov_cache
 

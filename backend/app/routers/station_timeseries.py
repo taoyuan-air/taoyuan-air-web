@@ -35,12 +35,13 @@ from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
 from ..core.deps import get_current_user
+from ..core.limiter import limiter
 from ..core.ssl_utils import make_gov_ssl_context
 from ..database import get_db
 from ..models.user import User
@@ -375,7 +376,9 @@ async def _cwa_past(db: AsyncSession, district: str) -> Tuple[List[dict], List[s
 # ─── Endpoint ────────────────────────────────────────────────────────
 
 @router.get("/timeseries")
+@limiter.limit("30/minute")
 async def get_station_timeseries(
+    request: Request,
     source: str = Query(..., max_length=20),
     station: str = Query(..., min_length=1, max_length=40),
     db: AsyncSession = Depends(get_db),
@@ -516,7 +519,9 @@ def _wide_to_long(source: str, station: str, district: str, rows: List[dict]) ->
 
 
 @router.get("/export")
+@limiter.limit("20/minute")
 async def export_all_stations(
+    request: Request,
     hours: int = Query(default=24, ge=1, le=168),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),

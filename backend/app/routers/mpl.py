@@ -26,14 +26,20 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
+from ..core.deps import get_current_user
+from ..core.limiter import limiter
 from ..database import get_db
 
-router = APIRouter(prefix="/mpl", tags=["mpl"])
+router = APIRouter(
+    prefix="/mpl",
+    tags=["mpl"],
+    dependencies=[Depends(get_current_user)],
+)
 
 # ── 磁碟 cache 路徑 ───────────────────────────────────────────────────────────
 # 預設放在 backend/ 旁的 plot_cache/ 資料夾；可用環境變數 MPL_CACHE_DIR 覆蓋
@@ -117,7 +123,8 @@ def _safe_log10(v: float) -> Optional[float]:
 # ── /stations ─────────────────────────────────────────────────────────────────
 
 @router.get("/stations")
-async def list_mpl_stations(db: AsyncSession = Depends(get_db)):
+@limiter.limit("30/minute")
+async def list_mpl_stations(request: Request, db: AsyncSession = Depends(get_db)):
     """
     回傳所有 MPL 測站及其有資料的台灣本地日期清單（降冪排序，最新在前）。
 
@@ -177,7 +184,9 @@ async def list_mpl_stations(db: AsyncSession = Depends(get_db)):
 # ── /plot-data ────────────────────────────────────────────────────────────────
 
 @router.get("/plot-data")
+@limiter.limit("20/minute")
 async def get_mpl_plot_data(
+    request: Request,
     station: str = Query(...,         description="測站 ID，例如 MMPL5009_Guanyin"),
     date:    str = Query(...,         description="日期 YYYY-MM-DD（台灣時間）"),
     db: AsyncSession = Depends(get_db),

@@ -15,10 +15,11 @@ from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from ..config import settings
+from ..core.limiter import limiter
 from ..core.ssl_utils import make_gov_ssl_context
 
 router = APIRouter(tags=["cwa"])
@@ -426,7 +427,8 @@ def latest_obs_time(all_bundles: Dict[str, dict]) -> Optional[str]:
 # ─── Endpoints ───────────────────────────────────────────────────────
 
 @router.get("/cwa/all")
-async def get_cwa_all():
+@limiter.limit("120/minute")
+async def get_cwa_all(request: Request):
     """所有行政區一次回傳（測站列表用），資料來自每小時預先抓好的快取"""
     from ..services.gov_cache import gov_cache
 
@@ -439,20 +441,25 @@ async def get_cwa_all():
 
 
 @router.get("/cwa")
-async def get_cwa(district: str = Query("中壢區", max_length=10)):
+@limiter.limit("120/minute")
+async def get_cwa(request: Request, district: str = Query("中壢區", max_length=10)):
     from ..services.gov_cache import gov_cache
 
-    # 1) 每小時預先抓好的快取
-    if district in CWA_DISTRICT_STATION_MAP:
-        entry = await gov_cache.get_cwa_all()
-        hit = (entry.get("data") or {}).get(district)
-        if hit:
-            return JSONResponse(
-                {**hit, "cachedAt": entry.get("cachedAt"), "dataTime": entry.get("dataTime")},
-                headers={"X-Cache": entry.get("status", "HIT")},
-            )
+    # 0) 只接受桃園市已知的行政區；其他一律 400，
+    #    避免任意參數直接打到 CWA 上游、消耗 API 額度
+    if district not in CWA_DISTRICT_STATION_MAP:
+        raise HTTPException(status_code=400, detail="未知的桃園市行政區")
 
-    # 2) 快取沒有（非桃園行政區、或啟動後還沒抓到）→ 即時請求
+    # 1) 每小時預先抓好的快取
+    entry = await gov_cache.get_cwa_all()
+    hit = (entry.get("data") or {}).get(district)
+    if hit:
+        return JSONResponse(
+            {**hit, "cachedAt": entry.get("cachedAt"), "dataTime": entry.get("dataTime")},
+            headers={"X-Cache": entry.get("status", "HIT")},
+        )
+
+    # 2) 快取還沒有（啟動後尚未抓到）→ 即時請求
     now = time.time()
     cached = _cache.get(district)
     if cached and now - cached[1] < TTL_SECONDS:

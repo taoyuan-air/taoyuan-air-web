@@ -1,7 +1,9 @@
 import httpx
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from ..config import settings
+from ..core.deps import get_current_user
+from ..core.limiter import limiter
 from ..services.naqo_client import (
     NaqoConfigError,
     fetch_cards_by_days,
@@ -9,11 +11,16 @@ from ..services.naqo_client import (
     fetch_latest_cards,
 )
 
-router = APIRouter(prefix="/naqo", tags=["naqo"])
+router = APIRouter(
+    prefix="/naqo",
+    tags=["naqo"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("/status")
-async def get_status():
+@limiter.limit("60/minute")
+async def get_status(request: Request):
     configured = bool(settings.NAQO_SUPABASE_URL and settings.NAQO_SUPABASE_ANON_KEY)
     return {
         "configured": configured,
@@ -24,7 +31,8 @@ async def get_status():
 
 
 @router.get("/types")
-async def get_types():
+@limiter.limit("60/minute")
+async def get_types(request: Request):
     try:
         values = await fetch_data_types()
         return {"data": values, "count": len(values)}
@@ -35,7 +43,8 @@ async def get_types():
 
 
 @router.get("/latest")
-async def get_latest(limit: int = Query(default=20, ge=1, le=100)):
+@limiter.limit("60/minute")
+async def get_latest(request: Request, limit: int = Query(default=20, ge=1, le=100)):
     try:
         data = await fetch_latest_cards(limit)
         latest_at = data[0].get("observedAt") if data else None
@@ -47,7 +56,9 @@ async def get_latest(limit: int = Query(default=20, ge=1, le=100)):
 
 
 @router.get("/data")
+@limiter.limit("30/minute")
 async def get_data(
+    request: Request,
     days: int = Query(default=7, ge=1, le=90),
     limit: int = Query(default=1000, ge=1, le=1000),
 ):
