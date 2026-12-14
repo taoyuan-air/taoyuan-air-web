@@ -947,7 +947,8 @@ export default function ExplorerPage() {
   }, [moeStations, naqoCards, tydepAirCards, tydepWeatherCards, cwaMap, selectedSource, selectedRegion, searchText]);
 
   /* ── Stats ── */
-  const totalStations = airRows.length + weatherRows.length;
+  // 「空品＋氣象」站會同時出現在兩張表，站數以「來源＋站名」去重
+  const totalStations = new Set([...airRows, ...weatherRows].map(r => `${r.source}|${r.stationName}`)).size;
   const airWithAqi    = airRows.filter(r => r.aqi !== null);
   const avgAqi = airWithAqi.length
     ? Math.round(airWithAqi.reduce((s, r) => s + (r.aqi ?? 0), 0) / airWithAqi.length)
@@ -1034,7 +1035,7 @@ export default function ExplorerPage() {
             <Dropdown id="source" value={selectedSource} options={SOURCES} onSelect={handleSourceSelect} openId={openId} setOpenId={setOpenId} />
             <Dropdown id="region" value={selectedRegion} options={regionOptions} onSelect={setSelectedRegion} openId={openId} setOpenId={setOpenId} />
             <span style={{ marginLeft: 'auto', fontSize: 13, color: C.muted, fontWeight: 600 }}>
-              共 {totalStations} 筆
+              空品 {airRows.length}・氣象 {weatherRows.length} 筆
             </span>
             <ExportControl />
           </div>

@@ -94,7 +94,7 @@ class GovCache:
 
     # ─── 更新 ────────────────────────────────────────────────────────
     async def refresh_moe(self) -> None:
-        from ..routers.moe import fetch_moe_stations
+        from ..routers.moe import MOE_TARGET_STATIONS, fetch_moe_stations
 
         async with self._locks["moe"]:
             self._last_try["moe"] = time.time()
@@ -107,8 +107,12 @@ class GovCache:
                 logger.warning("[gov_cache] 環境部沒有回傳資料，沿用上一次快取")
                 return
 
-            # 以測站合併，各站保留較新的一筆
-            merged = {s["sitename"]: s for s in (self._moe.get("data") or [])}
+            # 以測站合併，各站保留較新的一筆；只保留桃園測站，
+            # 順便清掉舊快取裡誤存的外縣市測站（環境部 API 曾未套用縣市條件）
+            allowed = set(MOE_TARGET_STATIONS) | {s["sitename"] for s in fresh}
+            merged = {
+                s["sitename"]: s for s in (self._moe.get("data") or []) if s.get("sitename") in allowed
+            }
             for s in fresh:
                 old = merged.get(s["sitename"])
                 if old is None or (s.get("datacreationdate") or "") >= (old.get("datacreationdate") or ""):
