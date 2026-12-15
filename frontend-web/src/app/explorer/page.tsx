@@ -889,7 +889,9 @@ export default function ExplorerPage() {
       .then(r => {
         setTydepAirCards(r.airData);
         setTydepWeatherCards(r.weatherData);
-        setTydepLatestAt(r.latestAt ?? null);
+        // 只有資料超過 2 小時沒更新時才記錄，用來顯示提醒；正常即時傳輸時不顯示
+        const latest = r.latestAt ? new Date(`${r.latestAt.replace(' ', 'T')}:00+08:00`).getTime() : NaN;
+        setTydepLatestAt(!isNaN(latest) && Date.now() - latest > 2 * 3600_000 ? r.latestAt ?? null : null);
       })
       .catch(e => { if (e.name !== 'AbortError') setTydepError('環保局資料庫無法連線。'); })
       .finally(() => { if (!ctrl.signal.aborted) setTydepLoading(false); });
@@ -947,7 +949,8 @@ export default function ExplorerPage() {
   }, [moeStations, naqoCards, tydepAirCards, tydepWeatherCards, cwaMap, selectedSource, selectedRegion, searchText]);
 
   /* ── Stats ── */
-  const totalStations = airRows.length + weatherRows.length;
+  // 「空品＋氣象」站會同時出現在兩張表，站數以「來源＋站名」去重
+  const totalStations = new Set([...airRows, ...weatherRows].map(r => `${r.source}|${r.stationName}`)).size;
   const airWithAqi    = airRows.filter(r => r.aqi !== null);
   const avgAqi = airWithAqi.length
     ? Math.round(airWithAqi.reduce((s, r) => s + (r.aqi ?? 0), 0) / airWithAqi.length)
@@ -1034,7 +1037,7 @@ export default function ExplorerPage() {
             <Dropdown id="source" value={selectedSource} options={SOURCES} onSelect={handleSourceSelect} openId={openId} setOpenId={setOpenId} />
             <Dropdown id="region" value={selectedRegion} options={regionOptions} onSelect={setSelectedRegion} openId={openId} setOpenId={setOpenId} />
             <span style={{ marginLeft: 'auto', fontSize: 13, color: C.muted, fontWeight: 600 }}>
-              共 {totalStations} 筆
+              空品 {airRows.length}・氣象 {weatherRows.length} 筆
             </span>
             <ExportControl />
           </div>
@@ -1046,7 +1049,7 @@ export default function ExplorerPage() {
           {naqoError  && <Banner text={naqoError}   kind="warn" />}
           {tydepError && <Banner text={tydepError}  kind="warn" />}
           {tydepLatestAt && (tydepAirCards.length > 0 || tydepWeatherCards.length > 0) && (
-            <Banner text={`環保局資料截至 ${tydepLatestAt}（尚無即時傳輸，顯示歷史最新值）`} kind="info" />
+            <Banner text={`環保局資料截至 ${tydepLatestAt}，已超過 2 小時未更新。`} kind="warn" />
           )}
           <div style={{ fontSize: 12, color: C.hint, margin: '4px 0 12px' }}>點選任一測站，可查看 24 小時趨勢圖並下載資料。</div>
           {/* ── Tables ── */}

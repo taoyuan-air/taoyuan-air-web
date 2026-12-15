@@ -112,7 +112,16 @@ async def fetch_moe_stations(key: Optional[str]) -> List[dict]:
             except Exception as err:  # noqa: BLE001
                 logger.warning("[MOE] 站點 %s 失敗: %s", station, type(err).__name__)
 
+    # 環境部 API 有時不套用 filters、直接回傳全台測站（曾出現 84 站），這裡一律只留桃園
+    records = [r for r in records if is_taoyuan_record(r)]
     return parse_moe_records(records)
+
+
+def is_taoyuan_record(r: dict) -> bool:
+    county = r.get("county") or ""
+    if county:
+        return county == MOE_COUNTY
+    return (r.get("sitename") or "") in MOE_TARGET_STATIONS
 
 
 @router.get("/moe")
