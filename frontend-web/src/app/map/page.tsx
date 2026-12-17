@@ -512,8 +512,9 @@ export default function MapPage() {
     <AuthGuard>
     <div style={{ position: 'relative', height: 'calc(100vh - 80px)', background: 'var(--app-bg-gradient)', overflow: 'hidden' }}>
 
-      {/* ── Top-left: 即時PM2.5地圖 標籤 + 資料時間 ─── */}
-      <div style={{ position: 'absolute', top: 20, left: 20, zIndex: Z, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* ── Top-left: 即時PM2.5地圖 標籤 + 資料時間 + 圖層控制 ─── */}
+      <div style={{ position: 'absolute', top: 20, left: 20, zIndex: Z, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
+        {/* 標籤 pill */}
         <div style={{
           display: 'flex', alignItems: 'center', gap: 10,
           backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 25, padding: '8px 18px',
@@ -528,23 +529,8 @@ export default function MapPage() {
             </span>
           )}
         </div>
-      </div>
 
-      {/* ── Map ──────────────────────────────────────────────── */}
-      <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
-        <LeafletMap
-          gridCells={showPm25GridLayer ? gridCells : []}
-          tedsPoints={visibleEmissionPoints}
-          mapMode={mapMode}
-          showAdministrativeBoundaries={showAdministrativeBoundaries}
-          onGridPress={handleGridPress}
-          onGridHover={handleGridHover}
-          focusGrid={focusedGrid}
-        />
-      </div>
-
-      {/* ── Legend panel (bottom-left) ────────────────────── */}
-      <div style={{ position: 'absolute', left: 20, bottom: 20, zIndex: Z }}>
+        {/* ── Legend panel ────────────────────────────────── */}
         <div style={{
           width: 296, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 16,
           padding: '16px 16px 14px', border: `1px solid ${palette.borderSoft}`,
@@ -616,7 +602,6 @@ export default function MapPage() {
 
           {activeLayerInfo === 'pm25' && (
             <>
-              
               <p style={{ margin: '0 0 12px', fontSize: 12, lineHeight: 1.65, color: palette.textSecondary }}>{selectedMeta.description}</p>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
@@ -653,6 +638,19 @@ export default function MapPage() {
             </div>
           )}
         </div>
+      </div>
+
+      {/* ── Map ──────────────────────────────────────────────── */}
+      <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
+        <LeafletMap
+          gridCells={showPm25GridLayer ? gridCells : []}
+          tedsPoints={visibleEmissionPoints}
+          mapMode={mapMode}
+          showAdministrativeBoundaries={showAdministrativeBoundaries}
+          onGridPress={handleGridPress}
+          onGridHover={handleGridHover}
+          focusGrid={focusedGrid}
+        />
       </div>
 
       {/* ── Layer switcher + attribution (bottom-right) ─────── */}
