@@ -9,7 +9,7 @@
   從 cwa_hourly_data 讀過去資料，所以由本腳本每小時補進去。
 
 流程：
-  scripts/run_data_imports.sh（systemd timer 每小時 :15）
+  scripts/run_data_imports.sh（systemd timer 每小時 :25）
     → 本腳本呼叫 O-A0001-001（CountyName=桃園市）
     → 寫入 cwa_hourly_data，source = 'realtime'
 
