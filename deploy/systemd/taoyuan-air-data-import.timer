@@ -1,6 +1,6 @@
 # 範本檔案。VM 安裝時複製到 /etc/systemd/system/。
-# 每小時 :25 執行一次。環保局約在每小時 :15 上傳上一小時資料，
-# 排在 :15 會比上傳早幾秒、整整晚一小時才匯入，所以錯開 10 分鐘。
+# 每小時 :25 執行一次（環保局在整點後 15 分鐘內上傳上一小時資料）。
+
 [Unit]
 Description=Run Taoyuan Air data import hourly
 
