@@ -415,7 +415,7 @@ function DashboardStyles() {
         width: 100%;
         max-width: 100%;
         box-sizing: border-box;
-        min-height: calc(100vh - 80px);
+        min-height: 0;
         padding: 28px 40px 32px;
         display: grid;
         grid-template-columns: minmax(380px, 36%) minmax(760px, 1fr);

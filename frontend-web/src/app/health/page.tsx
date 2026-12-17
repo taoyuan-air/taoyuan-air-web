@@ -570,7 +570,7 @@ export default function HealthPage() {
   return (
     <AuthGuard>
       <style>{`@keyframes tooltipPop { from { opacity:0; transform:translateX(-50%) translateY(4px); } to { opacity:1; transform:translateX(-50%) translateY(0); } }`}</style>
-      <div style={{ minHeight: '100vh', background: 'var(--app-bg-gradient)' }}>
+      <div style={{ background: 'var(--app-bg-gradient)' }}>
         <div style={{
           padding: isMobile ? '20px 16px 80px' : '50px 40px 50px',
           display: 'flex', flexDirection: 'column', gap: 20,
