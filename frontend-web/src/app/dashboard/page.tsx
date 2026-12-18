@@ -415,7 +415,7 @@ function DashboardStyles() {
         width: 100%;
         max-width: 100%;
         box-sizing: border-box;
-        min-height: calc(100vh - 80px);
+        min-height: 0;
         padding: 28px 40px 32px;
         display: grid;
         grid-template-columns: minmax(380px, 36%) minmax(760px, 1fr);
@@ -438,15 +438,18 @@ function DashboardStyles() {
         max-width: 540px;
         aspect-ratio: 1182 / 1330;
         overflow: visible;
+        position: relative;
       }
 
       .map-bottom-row {
+        position: absolute;
+        bottom: 0;
+        left: 0;
         display: flex;
-        align-items: center;
-        gap: 16px;
-        margin-top: 40px;
-        width: 100%;
-        max-width: 540px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        padding-bottom: 0;
       }
 
       .map-weather-mini {
@@ -1235,10 +1238,8 @@ function DashboardStyles() {
           width: 100%;
           max-width: 360px;
           margin: 14px auto 0;
-          justify-content: center;  
-          flex-wrap: wrap;          
+          align-items: flex-start;
         }
-
         .dashboard-panel {
           padding: 20px 18px;
           width: 100%;
@@ -1340,7 +1341,6 @@ function DashboardStyles() {
         .dashboard-map-action {
           width: min(100%, 300px);
           justify-content: center;
-          align-self: center;
           padding: 10px 14px;
           font-size: 14px;
         }
@@ -1563,7 +1563,6 @@ export default function DashboardPage() {
         <section className="dashboard-map-pane" aria-label="桃園行政區地圖">
           <div className="dashboard-map-wrap">
             <TaoyuanSVGMap selectedDistrict={district} onSelectDistrict={setDistrict} weather={weatherOverlay} />
-          </div>
           <div className="map-bottom-row">
             {!weatherOverlay && weatherLoading && (
               <div className="map-weather-mini">
@@ -1588,6 +1587,7 @@ export default function DashboardPage() {
               <MapPin size={15} />
               {district}
             </button>
+          </div>
           </div>
         </section>
 

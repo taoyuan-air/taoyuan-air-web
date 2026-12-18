@@ -479,15 +479,15 @@ function StaticTh({ label, minWidth = 72 }: { label: React.ReactNode; minWidth?:
 /* ─── Filter controls ────────────────────────────────────────── */
 const DEFAULT_SOURCE = '全部來源';
 const DEFAULT_REGION = '所有區域';
-const SOURCES  = [DEFAULT_SOURCE, '環境部', '桃園市環保局', '氣象署', '中大空品站'];
-const REGIONS  = [DEFAULT_REGION, '桃園區', '中壢區', '平鎮區', '龍潭區', '大園區', '觀音區', '蘆竹區', '龜山區', '新屋區', '楊梅區', '復興區', '八德區'];
+const SOURCES  = ['全部來源', '環境部', '桃園市環保局', '中大空品站', '氣象署氣象站'];
+const ALL_REGIONS = [DEFAULT_REGION, '桃園區', '中壢區', '平鎮區', '龍潭區', '大園區', '觀音區', '蘆竹區', '龜山區', '新屋區', '楊梅區', '復興區', '八德區'];
 
 const SOURCE_REGION_OPTIONS: Record<string, string[]> = {
-  [DEFAULT_SOURCE]: REGIONS,
-  環境部:            [DEFAULT_REGION, '桃園區', '中壢區', '平鎮區', '龍潭區', '大園區', '觀音區'],
-  桃園市環保局:      [DEFAULT_REGION, '蘆竹區', '中壢區', '龜山區', '觀音區'],
-  氣象署:            [DEFAULT_REGION, '新屋區', '楊梅區', '復興區', '觀音區', '大園區', '大溪區', '中壢區', '龜山區', '龍潭區', '平鎮區', '蘆竹區', '八德區'],
-  中大空品站:        [DEFAULT_REGION, '中壢區'],
+  全部來源:        ALL_REGIONS,
+  環境部:          [DEFAULT_REGION, '桃園區', '中壢區', '平鎮區', '龍潭區', '大園區', '觀音區'],
+  桃園市環保局:    [DEFAULT_REGION, '蘆竹區', '中壢區', '龜山區', '觀音區'],
+  氣象署氣象站:    [DEFAULT_REGION, '新屋區', '楊梅區', '復興區', '觀音區', '大園區', '大溪區', '中壢區', '龜山區', '龍潭區', '平鎮區', '蘆竹區', '八德區'],
+  中大空品站:      [DEFAULT_REGION, '中壢區'],
 };
 
 
@@ -545,13 +545,13 @@ function Dropdown({ id, value, options, onSelect, openId, setOpenId }: {
 /* ─── Air quality table ──────────────────────────────────────── */
 type AirSortKey = keyof AirRow;
 
-function AirTable({ rows, title, onSelect }: { rows: AirRow[]; title?: string; onSelect?: (row: AirRow) => void }) {
+function AirTable({ rows, title, showSource = false, onSelect }: { rows: AirRow[]; title?: string; showSource?: boolean; onSelect?: (row: AirRow) => void }) {
   const { sortKey, sortDir, toggle } = useSortState<AirSortKey>('stationName');
   const sorted = useMemo(() => sortRows(rows, sortKey, sortDir), [rows, sortKey, sortDir]);
 
   const haspm10 = rows.some(r => r.pm10 !== null);
   const hasco2  = rows.some(r => r.co2  !== null);
-  const hasSource = new Set(rows.map(r => r.source)).size > 1;
+  const hasSource = showSource;
 
   const th = (label: React.ReactNode, key: AirSortKey, minWidth?: number) => (
     <ThCell label={label} sortKey={key} activeKey={sortKey} dir={sortDir} onSort={k => toggle(k as AirSortKey)} minWidth={minWidth} />
@@ -633,7 +633,7 @@ function AirTable({ rows, title, onSelect }: { rows: AirRow[]; title?: string; o
 /* ─── Weather table ──────────────────────────────────────────── */
 type WeatherSortKey = keyof WeatherRow;
 
-function WeatherTable({ rows, title, onSelect }: { rows: WeatherRow[]; title?: string; onSelect?: (row: WeatherRow) => void }) {
+function WeatherTable({ rows, title, showSource = false, onSelect }: { rows: WeatherRow[]; title?: string; showSource?: boolean; onSelect?: (row: WeatherRow) => void }) {
   const { sortKey, sortDir, toggle } = useSortState<WeatherSortKey>('stationName');
   const sorted = useMemo(() => sortRows(rows, sortKey, sortDir), [rows, sortKey, sortDir]);
 
@@ -662,6 +662,7 @@ function WeatherTable({ rows, title, onSelect }: { rows: WeatherRow[]; title?: s
             <tr>
               {th('測站名稱', 'stationName', 130)}
               {th('觀測時間', 'time', 110)}
+              {showSource && <StaticTh label="來源" minWidth={90} />}
               {th('區域', 'region', 80)}
               {th(<><Thermometer size={12} style={{ verticalAlign: 'middle' }} /> 溫度 <span style={{ fontSize: 10, fontWeight: 500 }}>°C</span></>, 'temperature', 88)}
               <StaticTh label="天氣" minWidth={90} />
@@ -688,6 +689,7 @@ function WeatherTable({ rows, title, onSelect }: { rows: WeatherRow[]; title?: s
                   <span style={{ color: C.text, fontWeight: 600 }}>{row.stationName}</span>
                 </td>
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}`, color: C.muted, whiteSpace: 'nowrap' }}>{row.time}</td>
+                {showSource && <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><SourceBadge source={row.source} /></td>}
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}`, color: C.muted, whiteSpace: 'nowrap' }}>{row.region}</td>
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}` }}><NumCell value={row.temperature} color={C.muted} /></td>
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${C.tableBorder}`, color: C.muted }}>{row.weather || '—'}</td>
@@ -792,8 +794,8 @@ function ExportControl() {
 /* ─── Page ───────────────────────────────────────────────────── */
 export default function ExplorerPage() {
   const [searchText, setSearchText]       = useState('');
-  const [selectedRegion, setSelectedRegion] = useState(DEFAULT_REGION);
   const [selectedSource, setSelectedSource] = useState(DEFAULT_SOURCE);
+  const [selectedRegion, setSelectedRegion] = useState(DEFAULT_REGION);
   const [openId, setOpenId]               = useState<string | null>(null);
   const [isMobile, setIsMobile]           = useState(false);
 
@@ -830,7 +832,7 @@ export default function ExplorerPage() {
     }
   }, []);
 
-  const regionOptions = SOURCE_REGION_OPTIONS[selectedSource] ?? REGIONS;
+  const regionOptions = SOURCE_REGION_OPTIONS[selectedSource] ?? ALL_REGIONS;
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
@@ -901,9 +903,9 @@ export default function ExplorerPage() {
   const closeDropdown = useCallback(() => setOpenId(null), []);
 
   const handleSourceSelect = useCallback((source: string) => {
-    const nextRegions = SOURCE_REGION_OPTIONS[source] ?? REGIONS;
+    const nextRegions = SOURCE_REGION_OPTIONS[source] ?? ALL_REGIONS;
     setSelectedSource(source);
-    setSelectedRegion(r => nextRegions.includes(r) ? r : nextRegions[0]);
+    setSelectedRegion(r => nextRegions.includes(r) ? r : DEFAULT_REGION);
   }, []);
 
   /* ── Build rows ── */
@@ -919,18 +921,29 @@ export default function ExplorerPage() {
     ];
 
     // filter by source
-    const showAir = selectedSource === DEFAULT_SOURCE
-      || ['環境部', '桃園市環保局', '中大空品站'].includes(selectedSource);
-    const showWeather = selectedSource === DEFAULT_SOURCE
-      || selectedSource === '氣象署'
-      || selectedSource === '桃園市環保局';
+    if (selectedSource === DEFAULT_SOURCE) {
+      // 全部來源：環境部不帶氣象；環保局帶氣象；氣象署只氣象
+      weather = weather.filter(r => r.source !== '環境部');
+    } else {
+      // 氣象署氣象站在資料裡 source 欄位仍是 '氣象署'
+      const sourceFilter = selectedSource === '氣象署氣象站' ? '氣象署' : selectedSource;
+      air     = air.filter(r => r.source === sourceFilter);
+      weather = weather.filter(r => r.source === sourceFilter);
 
-    if (selectedSource !== DEFAULT_SOURCE) {
-      air     = air.filter(r => r.source === selectedSource);
-      weather = weather.filter(r => r.source === selectedSource);
+      // 環境部：只顯示空品，另外附上對應 6 個行政區的氣象署氣象資料
+      if (selectedSource === '環境部') {
+        const MOE_PAIRED_REGIONS = ['桃園區', '平鎮區', '大園區', '觀音區', '龍潭區', '中壢區'];
+        const allWeather: WeatherRow[] = [
+          ...buildWeatherRowsFromCwa(cwaMap),
+          ...buildWeatherRowsFromTydep(tydepWeatherCards),
+        ];
+        weather = allWeather.filter(r => r.source === '氣象署' && MOE_PAIRED_REGIONS.includes(r.region));
+      }
+      // 中大空品站：只空品
+      if (selectedSource === '中大空品站') weather = [];
+      // 氣象署氣象站：只氣象
+      if (selectedSource === '氣象署氣象站') air = [];
     }
-    if (!showAir)     air     = [];
-    if (!showWeather) weather = [];
 
     // filter by region
     if (selectedRegion !== DEFAULT_REGION) {
@@ -965,7 +978,7 @@ export default function ExplorerPage() {
   ].filter(Boolean);
 
 
-  const isSplitView = selectedSource === DEFAULT_SOURCE;
+  const isSplitView = selectedSource === DEFAULT_SOURCE || selectedSource === '桃園市環保局' || selectedSource === '環境部';
   const airLoading = moeLoading || naqoLoading || tydepLoading;
 
   /* ── Render ── */
@@ -979,20 +992,27 @@ export default function ExplorerPage() {
 
           {/* ── Title ── */}
           <div style={{ marginBottom: 20 }}>
-            <h1 style={{ fontSize: isMobile ? 22 : 28, fontWeight: 900, color: C.text, margin: 0, lineHeight: 1.2 }}>
-              測站列表
-            </h1>
-
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{
+                width: 40, height: 40, borderRadius: 12, flexShrink: 0,
+                background: C.primaryAlpha, border: `1px solid ${C.primaryBorder}`,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+                <Database size={20} color={C.primary} strokeWidth={2} />
+              </div>
+              <h1 style={{ fontSize: isMobile ? 22 : 26, fontWeight: 900, color: C.primary, margin: 0, lineHeight: 1.2 }}>
+                測站列表
+              </h1>
+            </div>
           </div>
 
-          {/* ── Stat chips + search ── */}
-          <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center', gap: isMobile ? 10 : 14, marginBottom: 16 }}>
-            {/* search */}
+          {/* ── Search + Source ── */}
+          <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }} onClick={e => e.stopPropagation()}>
             <div style={{
               backgroundColor: 'rgba(255,255,255,0.85)', border: '1px solid rgba(255,255,255,0.92)',
               borderRadius: 999, boxShadow: C.glassShadow,
               display: 'flex', alignItems: 'center', padding: '10px 18px', gap: 10,
-              ...(isMobile ? {} : { width: 300, flexShrink: 0 }),
+              ...(isMobile ? { flex: 1 } : { width: 300 }),
             }}>
               <Search size={16} strokeWidth={2} color={C.hint} />
               <input
@@ -1006,36 +1026,7 @@ export default function ExplorerPage() {
                 </button>
               )}
             </div>
-
-            {/* stats */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 14, fontWeight: 700, color: C.primary }}>
-                <Database size={14} strokeWidth={2.2} />
-                {totalStations} 站
-              </span>
-              {avgAqi !== null && (
-                <>
-                  <span style={{ color: C.hint }}>·</span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 14, fontWeight: 700, color: aqiColor(avgAqi) }}>
-                    <Shield size={14} strokeWidth={2.2} />
-                    平均 AQI {avgAqi}
-                    <span style={{ fontSize: 11, fontWeight: 500, color: C.muted }}>({aqiLabel(avgAqi)})</span>
-                  </span>
-                </>
-              )}
-              {airRows.length > 0 && (
-                <>
-                  <span style={{ color: C.hint }}>·</span>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: AQI_LEVELS[0].hex }}>{goodAir} 站 AQI ≤100</span>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* ── Controls ── */}
-          <div style={{ display: 'flex', gap: 10, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }} onClick={e => e.stopPropagation()}>
             <Dropdown id="source" value={selectedSource} options={SOURCES} onSelect={handleSourceSelect} openId={openId} setOpenId={setOpenId} />
-            <Dropdown id="region" value={selectedRegion} options={regionOptions} onSelect={setSelectedRegion} openId={openId} setOpenId={setOpenId} />
             <span style={{ marginLeft: 'auto', fontSize: 13, color: C.muted, fontWeight: 600 }}>
               空品 {airRows.length}・氣象 {weatherRows.length} 筆
             </span>
@@ -1054,20 +1045,20 @@ export default function ExplorerPage() {
           <div style={{ fontSize: 12, color: C.hint, margin: '4px 0 12px' }}>點選任一測站，可查看 24 小時趨勢圖並下載資料。</div>
           {/* ── Tables ── */}
           {isSplitView ? (
-            /* 全部來源：上下分兩張表 */
+            /* 全部來源 / 桃園市環保局：同時顯示空品 + 氣象兩張表 */
             <>
               {airRows.length > 0
-                ? <AirTable rows={airRows} title="空氣品質觀測" onSelect={openAirTimeseries} />
+                ? <AirTable rows={airRows} title="空氣品質觀測" showSource={selectedSource === DEFAULT_SOURCE} onSelect={openAirTimeseries} />
                 : airLoading ? <LoadingState message="空氣品質資料載入中…" /> : <EmptyState message="目前無空氣品質資料" />
               }
               {weatherRows.length > 0
-                ? <WeatherTable rows={weatherRows} title="氣象觀測" onSelect={openWeatherTimeseries} />
+                ? <WeatherTable rows={weatherRows} title="氣象觀測" showSource={selectedSource === DEFAULT_SOURCE} onSelect={openWeatherTimeseries} />
                 : cwaLoading ? <LoadingState message="氣象資料載入中…" /> : <EmptyState message="目前無氣象觀測資料" />
               }
             </>
           ) : (
-            /* 單一來源 */
-            selectedSource === '氣象署' ? (
+            /* 中大空品站 / 氣象署氣象站 / 環境部：單張表 */
+            selectedSource === '氣象署氣象站' ? (
               weatherRows.length > 0
                 ? <WeatherTable rows={weatherRows} onSelect={openWeatherTimeseries} />
                 : cwaLoading ? <LoadingState message="氣象資料載入中…" /> : <EmptyState message="目前無氣象觀測資料" />

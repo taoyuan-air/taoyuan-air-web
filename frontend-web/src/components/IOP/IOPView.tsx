@@ -527,9 +527,6 @@ function IOPViewInner({ onDetailChange }: { onDetailChange?: (open: boolean) => 
             <h1 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: C.rose, lineHeight: 1.2 }}>
               IOP 密集觀測
             </h1>
-            <p style={{ margin: '3px 0 0', fontSize: 13, color: C.hint }}>
-              選擇觀測期間，查看風光達與 VOCs 採樣資料
-            </p>
           </div>
         </div>
 
