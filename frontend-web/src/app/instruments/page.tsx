@@ -9,17 +9,14 @@ import {
   FlaskConical, Cloud, Atom, X, ChevronLeft,
 } from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { C as _C } from '@shared/constants/theme';
 
 /* ── Design tokens ───────────────────────────────────────────── */
 const C = {
-  rose:       '#4895EC',
-  roseAlpha:  'rgba(72,149,236,0.10)',
-  roseBorder: 'rgba(72,149,236,0.28)',
-  glass:      'rgba(255,255,255,0.92)',
-  glassShadow:'0 4px 20px rgba(30,58,95,0.12)',
-  text:       '#0F1D3A',
-  muted:      '#4A6080',
-  hint:       '#7A9AC0',
+  ..._C,
+  primaryAlpha: 'rgba(72,149,236,0.10)',
+  glass:        'rgba(255,255,255,0.92)',
+  glassShadow:  '0 4px 20px rgba(30,58,95,0.12)',
 };
 
 /* ── 型別 ────────────────────────────────────────────────────── */
@@ -484,15 +481,15 @@ function TabBar({ active, onChange }: { active: 'uav' | 'wind-lidar'; onChange: 
   ];
   return (
     <div style={{ display:'flex', gap:8, padding:6, background:'rgba(255,255,255,0.70)',
-      borderRadius:999, border:`1px solid ${C.roseBorder}`, boxShadow:C.glassShadow, width:'fit-content' }}>
+      borderRadius:999, border:`1px solid ${C.primaryBorder}`, boxShadow:C.glassShadow, width:'fit-content' }}>
       {tabs.map(t => {
         const on = active === t.id;
         return (
           <button key={t.id} onClick={() => onChange(t.id)} aria-pressed={on}
             style={{ display:'flex', alignItems:'center', gap:7, padding:'8px 20px', borderRadius:999,
               border:'none', cursor:'pointer', fontSize:13, fontWeight: on?800:600,
-              color: on?'#fff':C.muted, background: on?C.rose:'transparent',
-              boxShadow: on?`0 2px 10px ${C.rose}4D`:'none', transition:'all 0.18s' }}>
+              color: on?'#fff':C.muted, background: on?C.primary:'transparent',
+              boxShadow: on?`0 2px 10px ${C.primary}4D`:'none', transition:'all 0.18s' }}>
             {t.icon}{t.label}
           </button>
         );
@@ -598,7 +595,7 @@ function InstrumentsPageInner() {
           style={{
             display: 'flex', alignItems: 'center', gap: 6,
             padding: '8px 16px', borderRadius: 999,
-            border: `1px solid ${C.roseBorder}`,
+            border: `1px solid ${C.primaryBorder}`,
             background: '#fff',
             color: C.muted, fontSize: 12, fontWeight: 700,
             cursor: 'pointer', fontFamily: 'inherit',
@@ -618,12 +615,12 @@ function InstrumentsPageInner() {
         <div className="inst-banner-left">
           <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:10 }}>
             <div style={{ width:36, height:36, borderRadius:10, flexShrink:0,
-              background:C.roseAlpha, border:`1px solid ${C.roseBorder}`,
-              display:'flex', alignItems:'center', justifyContent:'center', color:C.rose }}>
+              background:C.primaryAlpha, border:`1px solid ${C.primaryBorder}`,
+              display:'flex', alignItems:'center', justifyContent:'center', color:C.primary }}>
               {tab==='uav' ? <Plane size={18} strokeWidth={2}/> : <Wind size={18} strokeWidth={2}/>}
             </div>
             <div>
-              <h1 style={{ margin:0, fontSize:18, fontWeight:900, color:C.rose, lineHeight:1.2 }}>{ins.name}</h1>
+              <h1 style={{ margin:0, fontSize:18, fontWeight:900, color:C.primary, lineHeight:1.2 }}>{ins.name}</h1>
               <p  style={{ margin:0, fontSize:11, color:C.hint }}>{ins.nameEn}</p>
             </div>
           </div>
@@ -686,8 +683,8 @@ function InstrumentsPageInner() {
           box-shadow: ${C.glassShadow};
         }
         .inst-banner-right {
-          background: ${C.roseAlpha};
-          border: 1px solid var(--ac, ${C.roseBorder});
+          background: ${C.primaryAlpha};
+          border: 1px solid var(--ac, ${C.primaryBorder});
           border-radius: 16px;
           padding: 20px 24px;
           box-shadow: ${C.glassShadow};
@@ -912,7 +909,7 @@ function InstrumentsPageInner() {
         }
         .info-panel-close:hover {
           background: rgba(72,149,236,0.08);
-          color: ${C.rose};
+          color: ${C.primary};
           transform: scale(1.1);
         }
         .info-panel-body {
@@ -970,8 +967,8 @@ function InstrumentsPageInner() {
         .pop-param-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
         .pop-param-name { flex:1; font-size:12.5px; font-weight:700; color:${C.text}; }
         .pop-param-unit {
-          font-size:10.5px; font-weight:700; color:${C.rose};
-          background:${C.roseAlpha}; border:1px solid ${C.roseBorder};
+          font-size:10.5px; font-weight:700; color:${C.primary};
+          background:${C.primaryAlpha}; border:1px solid ${C.primaryBorder};
           border-radius:5px; padding:1.5px 6px; flex-shrink:0;
         }
         .pop-param-detail { margin-top:7px; padding-top:7px; border-top:1px solid rgba(30,58,95,0.10); }

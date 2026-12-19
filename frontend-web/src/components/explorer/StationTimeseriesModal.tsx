@@ -8,18 +8,15 @@ import {
 import {
   fetchStationTimeseries, type TimeseriesPoint, type TimeseriesResponse,
 } from '@/lib/stationTimeseriesApi';
+import { C as _C } from '@shared/constants/theme';
 
+// grid / border 是此元件的表格線色
 const C = {
-  primary: '#4895EC',
-  primaryAlpha: 'rgba(72,149,236,0.12)',
-  primaryBorder: 'rgba(72,149,236,0.30)',
-  text: '#0F1D3A',
-  muted: '#4A6080',
-  hint: '#7A9AC0',
-  grid: 'rgba(30,58,95,0.08)',
-  border: 'rgba(30,58,95,0.10)',
-  amber: '#B45309',
-  amberAlpha: 'rgba(217,119,6,0.10)',
+  ..._C,
+  grid:        'rgba(30,58,95,0.08)',
+  border:      'rgba(30,58,95,0.10)',
+  amber:       '#D97706',
+  amberAlpha:  'rgba(217,119,6,0.10)',
 };
 
 export interface TimeseriesTarget {

@@ -18,17 +18,14 @@ import {
   type EventSeason,
   type PollutionEventsResponse,
 } from '@/lib/pollutionEventsApi';
+import { C as _C } from '@shared/constants/theme';
 
 const C = {
-  rose:        '#4895EC',
-  roseAlpha:   'rgba(72,149,236,0.10)',
-  roseBorder:  'rgba(72,149,236,0.28)',
-  glass:       'rgba(255,255,255,0.90)',
-  glassBorder: 'rgba(255,255,255,0.72)',
-  glassShadow: '0 4px 20px rgba(30,58,95,0.12)',
-  text:        '#0F1D3A',
-  muted:       '#4A6080',
-  hint:        '#7A9AC0',
+  ..._C,
+  primaryAlpha:  'rgba(72,149,236,0.10)',
+  primaryBorder: 'rgba(72,149,236,0.28)',
+  glass:         'rgba(255,255,255,0.90)',
+  glassShadow:   '0 4px 20px rgba(30,58,95,0.12)',
 };
 
 const POLLUTANT_COLOR: Record<EventPollutant, string> = {
@@ -104,12 +101,12 @@ export default function PollutionEventsPanel() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{
           width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-          background: C.roseAlpha, border: `1px solid ${C.roseBorder}`,
+          background: C.primaryAlpha, border: `1px solid ${C.primaryBorder}`,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
-          <AlertTriangle size={20} color={C.rose} strokeWidth={2} />
+          <AlertTriangle size={20} color={C.primary} strokeWidth={2} />
         </div>
-        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: C.rose, lineHeight: 1.2 }}>
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: C.primary, lineHeight: 1.2 }}>
           歷史高污染事件
         </h1>
         <button
@@ -162,7 +159,7 @@ export default function PollutionEventsPanel() {
             資料暫時無法取得
             <button type="button" onClick={() => setReloadKey((k) => k + 1)} style={{
               marginLeft: 10, fontSize: 12, padding: '4px 12px', borderRadius: 99, cursor: 'pointer',
-              border: `1px solid ${C.roseBorder}`, background: C.roseAlpha, color: C.rose,
+              border: `1px solid ${C.primaryBorder}`, background: C.primaryAlpha, color: C.primary,
             }}>重試</button>
           </Message>
         ) : !data ? (
@@ -207,7 +204,7 @@ export default function PollutionEventsPanel() {
                               padding: '1px 7px', borderRadius: 6, fontSize: 11,
                               fontWeight: on ? 700 : 500,
                               color: on ? '#fff' : C.hint,
-                              background: on ? C.rose : 'rgba(122,154,192,0.12)',
+                              background: on ? C.primary : 'rgba(122,154,192,0.12)',
                             }}>{st}</span>
                           );
                         })}
@@ -271,7 +268,7 @@ export default function PollutionEventsPanel() {
           gap: 5px;
           padding: 4px 11px;
           border-radius: 999px;
-          border: 1.5px solid ${C.roseBorder};
+          border: 1.5px solid ${C.primaryBorder};
           background: rgba(255,255,255,0.80);
           color: ${C.muted};
           font-size: 11px;
@@ -300,8 +297,8 @@ export default function PollutionEventsPanel() {
           transition: opacity 0.2s, transform 0.2s;
         }
         .pollution-def-btn:hover {
-          background: ${C.rose};
-          border-color: ${C.rose};
+          background: ${C.primary};
+          border-color: ${C.primary};
           color: #fff;
           box-shadow: 0 3px 14px rgba(72,149,236,0.35);
         }
@@ -351,7 +348,7 @@ export default function PollutionEventsPanel() {
           background: rgba(255,255,255,0.98);
           border-radius: 20px;
           box-shadow: 0 16px 48px rgba(15,29,58,0.18);
-          border: 1px solid ${C.roseBorder};
+          border: 1px solid ${C.primaryBorder};
           width: 100%;
           max-width: 850px;
           max-height: 80vh;
@@ -375,7 +372,7 @@ export default function PollutionEventsPanel() {
           margin: 0;
           font-size: 17px;
           font-weight: 900;
-          color: ${C.rose};
+          color: ${C.primary};
           line-height: 1.2;
         }
         .pollution-def-modal-close {
@@ -393,8 +390,8 @@ export default function PollutionEventsPanel() {
           flex-shrink: 0;
         }
         .pollution-def-modal-close:hover {
-          background: ${C.roseAlpha};
-          color: ${C.rose};
+          background: ${C.primaryAlpha};
+          color: ${C.primary};
         }
         .pollution-def-modal-body {
           padding: 20px 24px 24px;
@@ -410,7 +407,7 @@ export default function PollutionEventsPanel() {
           margin: 20px 0 8px;
           font-size: 14px;
           font-weight: 800;
-          color: ${C.rose};
+          color: ${C.primary};
         }
         .pollution-def-modal-body h3:first-of-type {
           margin-top: 8px;
@@ -439,14 +436,14 @@ function ChipGroup({ children }: { children: React.ReactNode }) {
   return (
     <div style={{
       display: 'flex', gap: 4, padding: 4, borderRadius: 999,
-      background: 'rgba(255,255,255,0.70)', border: `1px solid ${C.roseBorder}`,
+      background: 'rgba(255,255,255,0.70)', border: `1px solid ${C.primaryBorder}`,
     }}>
       {children}
     </div>
   );
 }
 
-function Chip({ active, onClick, color = C.rose, children }: {
+function Chip({ active, onClick, color = C.primary, children }: {
   active: boolean; onClick: () => void; color?: string; children: React.ReactNode;
 }) {
   return (
@@ -486,10 +483,10 @@ function StatBox({ label, value }: { label: string; value: string }) {
   return (
     <div style={{
       padding: '10px 16px', borderRadius: 12, minWidth: 120,
-      background: 'rgba(255,255,255,0.80)', border: `1px solid ${C.roseBorder}`,
+      background: 'rgba(255,255,255,0.80)', border: `1px solid ${C.primaryBorder}`,
     }}>
       <div style={{ fontSize: 11, fontWeight: 700, color: C.hint }}>{label}</div>
-      <div style={{ fontSize: 18, fontWeight: 900, color: C.rose, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      <div style={{ fontSize: 18, fontWeight: 900, color: C.primary, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
     </div>
   );
 }
@@ -536,9 +533,9 @@ function YearPicker({ value, options, onChange }: {
           display: 'flex', alignItems: 'center', gap: 6,
           padding: '7px 12px 7px 14px', borderRadius: 999,
           fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
-          color: value ? C.rose : C.muted,
-          background: value ? C.roseAlpha : 'rgba(255,255,255,0.80)',
-          border: `1px solid ${value ? C.rose : C.roseBorder}`,
+          color: value ? C.primary : C.muted,
+          background: value ? C.primaryAlpha : 'rgba(255,255,255,0.80)',
+          border: `1px solid ${value ? C.primary : C.primaryBorder}`,
           transition: 'all 0.15s',
           whiteSpace: 'nowrap',
         }}
@@ -549,7 +546,7 @@ function YearPicker({ value, options, onChange }: {
           width="10" height="10" viewBox="0 0 10 10" fill="none"
           style={{ transition: 'transform 0.15s', transform: open ? 'rotate(180deg)' : 'rotate(0deg)', flexShrink: 0 }}
         >
-          <path d="M2 3.5L5 6.5L8 3.5" stroke={value ? C.rose : C.hint} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M2 3.5L5 6.5L8 3.5" stroke={value ? C.primary : C.hint} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
 
@@ -562,7 +559,7 @@ function YearPicker({ value, options, onChange }: {
             position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 50,
             minWidth: '100%', padding: '6px',
             background: 'rgba(255,255,255,0.97)', borderRadius: 14,
-            border: `1px solid ${C.roseBorder}`,
+            border: `1px solid ${C.primaryBorder}`,
             boxShadow: '0 8px 28px rgba(30,58,95,0.14)',
             display: 'flex', flexDirection: 'column', gap: 2,
             maxHeight: 280, overflowY: 'auto',   // 2008–2026 共 19 年，清單太長時可捲動
@@ -583,7 +580,7 @@ function YearPicker({ value, options, onChange }: {
                   fontSize: 12, fontWeight: isActive ? 800 : 600, fontFamily: 'inherit',
                   textAlign: 'left', whiteSpace: 'nowrap',
                   color: isActive ? '#fff' : C.muted,
-                  background: isActive ? C.rose : 'transparent',
+                  background: isActive ? C.primary : 'transparent',
                   transition: 'background 0.1s, color 0.1s',
                 }}
               >

@@ -20,6 +20,7 @@ import TaoyuanSVGMap from '@/components/map/TaoyuanSVGMap';
 import type { WeatherOverlay } from '@/components/map/TaoyuanSVGMap';
 import { API_BASE } from '@/lib/apiBase';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
+import { C as _C } from '@shared/constants/theme';
 
 const fetchMoeStations = (): Promise<MoeStationData[]> =>
   fetch(`${API_BASE}/moe`)
@@ -27,15 +28,9 @@ const fetchMoeStations = (): Promise<MoeStationData[]> =>
     .then(response => response.data);
 
 const C = {
-  rose: '#4895EC',
-  roseLt: 'rgba(72,149,236,0.12)',
-  roseBorder: 'rgba(72,149,236,0.30)',
-  glass: 'rgba(255,255,255,0.52)',
-  glassInner: 'rgba(255,255,255,0.80)',
-  glassShadow: 'rgba(30,58,95,0.10)',
-  text: '#0F1D3A',
-  muted: '#4A6080',
-  hint: '#7A9AC0',
+  ..._C,
+  glassShadow:  'rgba(30,58,95,0.10)',
+  glassInner:   'rgba(255,255,255,0.80)',
 };
 
 const COLORS = {
@@ -551,9 +546,9 @@ function DashboardStyles() {
         align-items: center;
         font-size: 15px;
         font-weight: 700;
-        color: ${C.rose};
-        background: ${C.roseLt};
-        border: 1px solid ${C.roseBorder};
+        color: ${C.primary};
+        background: ${C.primaryAlpha};
+        border: 1px solid ${C.primaryBorder};
         border-radius: 999px;
         padding: 7px 14px;
         letter-spacing: 0.3px;
@@ -582,9 +577,9 @@ function DashboardStyles() {
         gap: 4px;
         font-size: 12px;
         font-weight: 600;
-        color: ${C.rose};
-        background: ${C.roseLt};
-        border: 1px solid ${C.roseBorder};
+        color: ${C.primary};
+        background: ${C.primaryAlpha};
+        border: 1px solid ${C.primaryBorder};
         border-radius: 10px;
         padding: 4px 10px;
         align-self: flex-end;   
@@ -622,7 +617,7 @@ function DashboardStyles() {
         width: 64px;
         height: 64px;
         border-radius: 32px;
-        background: ${C.roseLt};
+        background: ${C.primaryAlpha};
         display: flex;
         align-items: center;
         justify-content: center;
@@ -729,8 +724,8 @@ function DashboardStyles() {
         height: 14px;
         flex-shrink: 0;
         border-radius: 2px;
-        background: ${C.rose};
-        box-shadow: 0 0 8px ${C.roseBorder};
+        background: ${C.primary};
+        box-shadow: 0 0 8px ${C.primaryBorder};
       }
 
       .dash-section-label small {
@@ -991,13 +986,13 @@ function DashboardStyles() {
       }
 
       .insight-card {
-        background: ${C.roseLt};
-        border: 1px solid ${C.roseBorder};
+        background: ${C.primaryAlpha};
+        border: 1px solid ${C.primaryBorder};
       }
 
       .insight-icon {
         background: rgba(72, 149, 236, 0.16);
-        color: ${C.rose};
+        color: ${C.primary};
       }
 
       .insight-copy {
@@ -1007,7 +1002,7 @@ function DashboardStyles() {
 
       .insight-copy strong {
         display: block;
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 14px;
         font-weight: 800;
         overflow-wrap: anywhere;
@@ -1024,11 +1019,11 @@ function DashboardStyles() {
 
       .insight-chip {
         flex: 0 0 auto;
-        border: 1px solid ${C.roseBorder};
+        border: 1px solid ${C.primaryBorder};
         border-radius: 999px;
         padding: 5px 11px;
         background: rgba(72, 149, 236, 0.14);
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 13px;
         font-weight: 800;
       }
@@ -1055,11 +1050,11 @@ function DashboardStyles() {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        border: 1px solid ${C.roseBorder};
+        border: 1px solid ${C.primaryBorder};
         border-radius: 999px;
         padding: 4px 10px;
         background: rgba(72, 149, 236, 0.10);
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 11px;
         font-weight: 800;
       }
@@ -1110,7 +1105,7 @@ function DashboardStyles() {
       .trend-date-label {
         position: absolute;
         top: 0;
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 11px;
         font-weight: 800;
         white-space: nowrap;
@@ -1138,7 +1133,7 @@ function DashboardStyles() {
         width: 1.5px;
         height: 70px;
         transform: translateX(-50%);
-        background: ${C.rose};
+        background: ${C.primary};
         z-index: 0;
       }
 
@@ -1167,7 +1162,7 @@ function DashboardStyles() {
       }
 
       .trend-hour.now {
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 9px;
         font-weight: 900;
       }
@@ -1191,7 +1186,7 @@ function DashboardStyles() {
       .trend-footer strong {
         position: absolute;
         top: 0;
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 11px;
         font-weight: 900;
       }
@@ -1708,7 +1703,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="pollut-cell-value pollut-cell-value-sm">
                       {no2 !== null ? (
-                        <><span style={{ color: C.rose }}>{no2}</span><small>ppb</small></>
+                        <><span style={{ color: C.primary }}>{no2}</span><small>ppb</small></>
                       ) : (
                         <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
@@ -1721,7 +1716,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="pollut-cell-value pollut-cell-value-sm">
                       {so2 !== null ? (
-                        <><span style={{ color: C.rose }}>{so2}</span><small>ppb</small></>
+                        <><span style={{ color: C.primary }}>{so2}</span><small>ppb</small></>
                       ) : (
                         <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
@@ -1734,7 +1729,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="pollut-cell-value pollut-cell-value-sm">
                       {co !== null ? (
-                        <><span style={{ color: C.rose }}>{co.toFixed(2)}</span><small>ppm</small></>
+                        <><span style={{ color: C.primary }}>{co.toFixed(2)}</span><small>ppm</small></>
                       ) : (
                         <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
@@ -1747,7 +1742,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="pollut-cell-value pollut-cell-value-sm">
                       {pm10 !== null ? (
-                        <><span style={{ color: C.rose }}>{pm10}</span><small>μg/m³</small></>
+                        <><span style={{ color: C.primary }}>{pm10}</span><small>μg/m³</small></>
                       ) : (
                         <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}

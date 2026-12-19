@@ -20,14 +20,14 @@ interface Props {
   iopEnd: string;
 }
 
+import { C as _C } from '@shared/constants/theme';
+// primaryAlpha / primaryBorder / glass / glassShadow 與全站標準不同，保留覆寫
 const C = {
-  rose:        '#4895EC',
-  roseBorder:  'rgba(72,149,236,0.28)',
-  roseAlpha:   'rgba(72,149,236,0.15)',
-  muted:       '#4A6080',
-  hint:        '#7A9AC0',
-  glass:       'rgba(255,255,255,0.90)',
-  glassShadow: '0 4px 20px rgba(30,58,95,0.12)',
+  ..._C,
+  primaryAlpha:  'rgba(72,149,236,0.15)',
+  primaryBorder: 'rgba(72,149,236,0.28)',
+  glass:         'rgba(255,255,255,0.90)',
+  glassShadow:   '0 4px 20px rgba(30,58,95,0.12)',
 };
 
 const MONTH_ZH = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
@@ -99,7 +99,7 @@ export default function IOPDateSlider({ dates, selected, onChange, iopStart, iop
               style={{
                 width: 44, flexShrink: 0,
                 fontSize: 10, fontWeight: 700,
-                color: monthBreaks[i] ? C.rose : 'transparent',
+                color: monthBreaks[i] ? C.primary : 'transparent',
                 textAlign: 'center', userSelect: 'none', whiteSpace: 'nowrap',
               }}
             >
@@ -138,7 +138,7 @@ export default function IOPDateSlider({ dates, selected, onChange, iopStart, iop
                   <div style={{
                     position: 'absolute', bottom: 22, left: '50%',
                     transform: 'translateX(-50%)',
-                    width: 2, height: 8, background: C.rose, borderRadius: 1,
+                    width: 2, height: 8, background: C.primary, borderRadius: 1,
                   }} />
                 )}
 
@@ -151,16 +151,16 @@ export default function IOPDateSlider({ dates, selected, onChange, iopStart, iop
                     fontWeight: isSelected ? 900 : outside ? 500 : 700,
                     color: outside
                       ? (isSelected ? '#8A9AB8' : isHovered ? '#8A9AB8' : '#B0BECF')
-                      : (isSelected ? '#fff' : isHovered ? C.rose : C.muted),
+                      : (isSelected ? '#fff' : isHovered ? C.primary : C.muted),
                     background: outside
                       ? (isSelected ? '#E8ECF2' : isHovered ? '#F0F2F6' : 'transparent')
-                      : (isSelected ? C.rose : isHovered ? C.roseAlpha : 'transparent'),
+                      : (isSelected ? C.primary : isHovered ? C.primaryAlpha : 'transparent'),
                     border: outside
                       ? (isSelected ? '1.5px dashed #A8B4C8' : '1.5px dashed #C8D4E0')
                       : (isSelected
-                          ? `2px solid ${C.rose}`
+                          ? `2px solid ${C.primary}`
                           : isHovered
-                            ? `1.5px solid ${C.rose}`
+                            ? `1.5px solid ${C.primary}`
                             : '1.5px solid rgba(72,149,236,0.20)'),
                     transition: 'all 0.15s',
                     boxShadow: isSelected && !outside ? '0 2px 8px rgba(72,149,236,0.35)' : 'none',
@@ -191,11 +191,11 @@ export default function IOPDateSlider({ dates, selected, onChange, iopStart, iop
           display: none;
           align-items: center;
           gap: 4px;
-          border: 1px solid ${C.roseBorder};
+          border: 1px solid ${C.primaryBorder};
           border-radius: 999px;
           padding: 4px 10px;
           background: rgba(72,149,236,0.10);
-          color: ${C.rose};
+          color: ${C.primary};
           font-size: 11px;
           font-weight: 800;
           white-space: nowrap;

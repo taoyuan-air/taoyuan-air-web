@@ -5,15 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { C as _C } from '@shared/constants/theme';
 
 const C = {
-  primary: '#4895EC',
-  primaryAlpha: 'rgba(72,149,236,0.12)',
-  primaryBorder: 'rgba(72,149,236,0.30)',
-  text: '#0F1D3A',
-  muted: '#4A6080',
-  hint: '#7A9AC0',
-  glass: 'rgba(255,255,255,0.80)',
+  ..._C,
+  glass:       'rgba(255,255,255,0.80)',
   glassBorder: 'rgba(255,255,255,0.90)',
 };
 

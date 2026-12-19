@@ -29,15 +29,14 @@ import { UAVParameterSelector } from '@/components/UAV/UAVParameterSelector';
 import { UAVProfileChart, type ParamStats } from '@/components/UAV/UAVProfileChart';
 
 /* ── Design tokens（與 IOP 其他元件保持一致）── */
+import { C as _C } from '@shared/constants/theme';
+// primaryAlpha / primaryBorder / glass / glassShadow 與全站標準不同，保留覆寫
 const C = {
-  rose:        '#4895EC',
-  roseAlpha:   'rgba(72,149,236,0.10)',
-  roseBorder:  'rgba(72,149,236,0.28)',
-  glass:       'rgba(255,255,255,0.90)',
-  glassShadow: '0 4px 20px rgba(30,58,95,0.12)',
-  text:        '#0F1D3A',
-  muted:       '#4A6080',
-  hint:        '#7A9AC0',
+  ..._C,
+  primaryAlpha:  'rgba(72,149,236,0.10)',
+  primaryBorder: 'rgba(72,149,236,0.28)',
+  glass:         'rgba(255,255,255,0.90)',
+  glassShadow:   '0 4px 20px rgba(30,58,95,0.12)',
 };
 
 /* ── IOP → site_name 對應（不寫死清單，只提供預設 site hint） ── */
@@ -83,9 +82,9 @@ function MissionDropdown({
         style={{
           display: 'flex', alignItems: 'center', gap: 8,
           padding: '8px 16px', borderRadius: 999, cursor: 'pointer',
-          background: C.glass, border: `1px solid ${C.roseBorder}`,
+          background: C.glass, border: `1px solid ${C.primaryBorder}`,
           boxShadow: C.glassShadow,
-          fontSize: 13, fontWeight: 700, color: C.rose,
+          fontSize: 13, fontWeight: 700, color: C.primary,
           transition: 'all 0.15s', whiteSpace: 'nowrap', fontFamily: 'inherit',
         }}
       >
@@ -99,7 +98,7 @@ function MissionDropdown({
       {open && (
         <div style={{
           position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 300,
-          background: '#fff', border: `1px solid ${C.roseBorder}`,
+          background: '#fff', border: `1px solid ${C.primaryBorder}`,
           borderRadius: 14, boxShadow: '0 8px 32px rgba(30,58,95,0.18)',
           minWidth: 240, maxHeight: 320, overflowY: 'auto',
         }}>
@@ -112,15 +111,15 @@ function MissionDropdown({
                 width: '100%', textAlign: 'left',
                 padding: '10px 16px', border: 'none', cursor: 'pointer',
                 fontSize: 13, fontWeight: selected === f.flight_id ? 700 : 500,
-                color: selected === f.flight_id ? C.rose : C.text,
-                background: selected === f.flight_id ? C.roseAlpha : 'transparent',
+                color: selected === f.flight_id ? C.primary : C.text,
+                background: selected === f.flight_id ? C.primaryAlpha : 'transparent',
                 borderBottom: i < missions.length - 1 ? '1px solid rgba(30,58,95,0.06)' : 'none',
                 transition: 'background-color 0.12s', fontFamily: 'inherit',
               }}
             >
               <div style={{
                 width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
-                background: selected === f.flight_id ? C.rose : 'rgba(30,58,95,0.35)',
+                background: selected === f.flight_id ? C.primary : 'rgba(30,58,95,0.35)',
               }} />
               <span style={{ flex: 1 }}>
                 {f.flight_id}
@@ -338,7 +337,7 @@ export default function IOPUASView({ iopId, iopStart, iopEnd }: Props) {
             <div style={{
               display: 'flex', gap: 4, padding: 4,
               background: 'rgba(72,149,236,0.07)',
-              border: `1px solid ${C.roseBorder}`,
+              border: `1px solid ${C.primaryBorder}`,
               borderRadius: 999,
             }}>
               {sites.map((site) => {
@@ -353,8 +352,8 @@ export default function IOPUASView({ iopId, iopStart, iopEnd }: Props) {
                       cursor: 'pointer', fontSize: 13,
                       fontWeight: isActive ? 800 : 600,
                       color: isActive ? '#fff' : C.muted,
-                      background: isActive ? C.rose : 'transparent',
-                      boxShadow: isActive ? `0 2px 8px ${C.rose}44` : 'none',
+                      background: isActive ? C.primary : 'transparent',
+                      boxShadow: isActive ? `0 2px 8px ${C.primary}44` : 'none',
                       transition: 'all 0.15s', whiteSpace: 'nowrap', fontFamily: 'inherit',
                     }}
                   >
@@ -449,7 +448,7 @@ export default function IOPUASView({ iopId, iopStart, iopEnd }: Props) {
           gap: 6px;
           padding: 6px 14px;
           border-radius: 999px;
-          border: 1.5px solid ${C.roseBorder};
+          border: 1.5px solid ${C.primaryBorder};
           background: rgba(255,255,255,0.80);
           color: ${C.muted};
           font-size: 12px;
@@ -478,8 +477,8 @@ export default function IOPUASView({ iopId, iopStart, iopEnd }: Props) {
           transition: opacity 0.2s, transform 0.2s;
         }
         .iop-instrument-info-btn:hover {
-          background: ${C.rose};
-          border-color: ${C.rose};
+          background: ${C.primary};
+          border-color: ${C.primary};
           color: #fff;
           box-shadow: 0 3px 14px rgba(72,149,236,0.35);
         }

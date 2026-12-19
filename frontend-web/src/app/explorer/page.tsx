@@ -13,18 +13,14 @@ import { AuthGuard } from '@/components/auth/AuthGuard';
 import { API_BASE } from '@/lib/apiBase';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import StationTimeseriesModal, { type TimeseriesTarget } from '@/components/explorer/StationTimeseriesModal';
+import { C as _C } from '@shared/constants/theme';
 
 /* ─── Design tokens ─────────────────────────────────────────── */
+// amber 與 table* 為此頁專屬色
 const C = {
-  primary:       '#4895EC',
-  primaryAlpha:  'rgba(72,149,236,0.12)',
-  primaryBorder: 'rgba(72,149,236,0.30)',
+  ..._C,
   glass:         'rgba(255,255,255,0.60)',
   glassBorder:   'rgba(255,255,255,0.80)',
-  glassShadow:   '0 4px 16px rgba(30,58,95,0.10)',
-  text:          '#0F1D3A',
-  muted:         '#4A6080',
-  hint:          '#7A9AC0',
   amber:         '#D97706',
   amberAlpha:    'rgba(217,119,6,0.12)',
   amberBorder:   'rgba(217,119,6,0.28)',

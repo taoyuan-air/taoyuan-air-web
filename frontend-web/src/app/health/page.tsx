@@ -16,25 +16,13 @@ import { AQI_LEVELS } from '@shared/constants/airHealth';
 import { API_BASE } from '@/lib/apiBase';
 import TaoyuanSVGMap from '@/components/map/TaoyuanSVGMap';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { C } from '@shared/constants/theme';
 
 /* ── fetch ───────────────────────────────────────────── */
 const fetchMoeStations = (): Promise<MoeStationData[]> =>
   fetch(`${API_BASE}/moe`)
     .then((r) => r.json())
     .then((res) => res.data);
-
-/* ── 設計 token ───────────────────────────────────────── */
-const C = {
-  primary:       '#4895EC',
-  primaryAlpha:  'rgba(72,149,236,0.12)',
-  primaryBorder: 'rgba(72,149,236,0.30)',
-  glass:         'rgba(255,255,255,0.52)',
-  glassBorder:   'rgba(255,255,255,0.72)',
-  glassShadow:   '0 4px 16px rgba(30,58,95,0.10)',
-  text:          '#0F1D3A',
-  muted:         '#4A6080',
-  hint:          '#7A9AC0',
-};
 
 
 

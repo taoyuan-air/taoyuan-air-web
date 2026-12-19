@@ -34,3 +34,21 @@ export const gradients = {
   page: [palette.bgBase, "#E0EEFF"] as [string, string],
   highlight: [palette.primarySoft, "#C7DCFF"] as [string, string],
 } as const;
+
+// ─── Design tokens (C) ────────────────────────────────────────────────────────
+// 全站共用的 UI token，各頁面直接 import { C } from '@shared/constants/theme'
+// glass 系列各頁略有不同透明度
+export const C = {
+  // 主色
+  primary:       '#4895EC',
+  primaryAlpha:  'rgba(72,149,236,0.12)',
+  primaryBorder: 'rgba(72,149,236,0.30)',
+  // 文字
+  text:          '#0F1D3A',
+  muted:         '#4A6080',
+  hint:          '#7A9AC0',
+  // 玻璃擬態
+  glass:         'rgba(255,255,255,0.52)',
+  glassBorder:   'rgba(255,255,255,0.72)',
+  glassShadow:   '0 4px 16px rgba(30,58,95,0.10)',
+} as const;
