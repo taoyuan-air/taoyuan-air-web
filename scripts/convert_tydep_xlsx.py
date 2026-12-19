@@ -32,8 +32,8 @@ OUTPUT_DIR = ROOT_DIR / "data" / "processed" / "tydep-stations" / "json"
 STATION_MAP = {
     "(局)新興國小": {"id": "TYDEP_Xinxing",     "name": "新興國小",   "district": "蘆竹區"},
     "(局)內壢":     {"id": "TYDEP_Neili",       "name": "內壢",       "district": "中壢區"},
-    "(局)華亞":     {"id": "TYDEP_Huaya",       "name": "華亞",       "district": "龜山區"},
-    "(局)觀音":     {"id": "TYDEP_Guanyin",     "name": "觀音_N",     "district": "觀音區"},
+    "(局)華亞":     {"id": "TYDEP_Huaya",       "name": "華亞科技園區", "district": "龜山區"},
+    "(局)觀音":     {"id": "TYDEP_Guanyin",     "name": "觀音產業園區", "district": "觀音區"},
     "草漯國小":     {"id": "TYDEP_Caoluo",      "name": "草漯國小",   "district": "觀音區"},
     "富林國小":     {"id": "TYDEP_Fulin",       "name": "富林國小",   "district": "觀音區"},
     "觀音污水廠":   {"id": "TYDEP_GuanyinWWTP", "name": "觀音污水廠", "district": "觀音區"},
