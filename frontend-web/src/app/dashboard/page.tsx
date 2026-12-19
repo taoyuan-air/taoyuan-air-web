@@ -545,6 +545,21 @@ function DashboardStyles() {
         line-height: 1;
       }
 
+      .district-time {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        font-size: 15px;
+        font-weight: 700;
+        color: ${C.rose};
+        background: ${C.roseLt};
+        border: 1px solid ${C.roseBorder};
+        border-radius: 999px;
+        padding: 7px 14px;
+        letter-spacing: 0.3px;
+        white-space: nowrap;
+      }
+
       .dash-divider {
         height: 1px;
         background: rgba(0, 0, 0, 0.06);
@@ -1463,8 +1478,19 @@ function DashboardStyles() {
   );
 }
 
+function useCurrentTime() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}/${pad(now.getMonth() + 1)}/${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
 export default function DashboardPage() {
   const [district, setDistrict] = useState('中壢區');
+  const currentTime = useCurrentTime();
   const [allStations, setAllStations] = useState<MoeStationData[]>([]);
   const [moeLoading, setMoeLoading] = useState(true);
   const [currentWeather, setCurrentWeather] = useState<CurrentWeatherData | null>(null);
@@ -1595,6 +1621,7 @@ export default function DashboardPage() {
           <header className="district-heading">
             <MapPin size={31} strokeWidth={2.3} />
             <h1>{district}</h1>
+            <span className="district-time">{currentTime}</span>
           </header>
 
           <div className="dash-divider" />
@@ -1643,7 +1670,7 @@ export default function DashboardPage() {
                           color={getPM25Color(pm25)}
                           animationKey={`${district}-pm25-${pm25}`}
                         />
-                        <span className="pollut-cell-ref">參考值 15.4 μg/m³</span>
+                        <span className="pollut-cell-ref">參考值 12.5 μg/m³，24小時平均值</span>
                       </>
                     ) : (
                       <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
@@ -1666,7 +1693,7 @@ export default function DashboardPage() {
                           color={getO3Color(o3)}
                           animationKey={`${district}-o3-${o3}`}
                         />
-                        <span className="pollut-cell-ref">參考值 54 ppb</span>
+                        <span className="pollut-cell-ref">參考值 54 ppb，8小時平均值</span>
                       </>
                     ) : (
                       <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
