@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronsRight, Frown, MapPin, Meh, Smile,
   Sun, Cloud, CloudRain, CloudDrizzle, CloudLightning, Droplet, Wind,
@@ -16,6 +16,7 @@ import {
   EPA_STATION_TO_DISTRICT,
   findNearestDistrict,
 } from '@shared/constants/districts';
+import { AQI_LEVELS, POLLUTANT_BREAKPOINTS } from '@shared/constants/airHealth';
 import TaoyuanSVGMap from '@/components/map/TaoyuanSVGMap';
 import type { WeatherOverlay } from '@/components/map/TaoyuanSVGMap';
 import { API_BASE } from '@/lib/apiBase';
@@ -33,49 +34,31 @@ const C = {
   glassInner:   'rgba(255,255,255,0.80)',
 };
 
-const COLORS = {
-  good: '#4caf50',
-  moderate: '#edbb05',
-  unhealthySensitive: '#ff9800',
-  unhealthy: '#f44336',
-  veryUnhealthy: '#9c27b0',
-  hazardous: '#1a0028',
+// 顏色統一從 AQI_LEVELS 取，與 airHealth.ts 保持一致
+const COLORS = Object.fromEntries(
+  [['good', 1], ['moderate', 2], ['unhealthySensitive', 3], ['unhealthy', 4], ['veryUnhealthy', 5], ['hazardous', 6]]
+    .map(([key, id]) => [key, AQI_LEVELS.find(l => l.id === id)!.hex])
+) as Record<string, string>;
+
+// PM2.5 分級：依 POLLUTANT_BREAKPOINTS['PM2.5']（114 年標準），對應 AQI_LEVELS 色碼
+const getPM25Color = (v: number): string => {
+  const bp = POLLUTANT_BREAKPOINTS['PM2.5'];
+  for (let i = 0; i < bp.length; i++) {
+    const range = bp[i];
+    if (range && v <= range[1]) return AQI_LEVELS[i].hex;
+  }
+  return AQI_LEVELS[AQI_LEVELS.length - 1].hex;
 };
 
 
-
-const TREND_DATA = [
-  0.3, 0.2, 0.3, 0.5, 0.58, 0.47, 0.48, 0.52, 0.65, 0.42, 0.38,
-  0.35, 0.3, 0.28, 0.4, 0.55, 0.6, 0.52, 0.45, 0.38, 0.3,
-  0.25, 0.28, 0.32, 0.38, 0.42, 0.48, 0.5, 0.45, 0.4,
-  0.38, 0.35, 0.33, 0.3, 0.28, 0.32, 0.35, 0.38,
-];
-
-const getAQIColor = (aqi: number) => {
-  if (aqi <= 50) return COLORS.good;
-  if (aqi <= 100) return COLORS.moderate;
-  if (aqi <= 150) return COLORS.unhealthySensitive;
-  if (aqi <= 200) return COLORS.unhealthy;
-  if (aqi <= 300) return COLORS.veryUnhealthy;
-  return COLORS.hazardous;
+const getAQIColor = (aqi: number): string => {
+  const level = AQI_LEVELS.find(l => aqi >= l.min && aqi <= l.max) ?? AQI_LEVELS[AQI_LEVELS.length - 1];
+  return level.hex;
 };
 
-const getAQIStatus = (aqi: number) => {
-  if (aqi <= 50) return '良好';
-  if (aqi <= 100) return '普通';
-  if (aqi <= 150) return '敏感族群';
-  if (aqi <= 200) return '不健康';
-  if (aqi <= 300) return '非常不健康';
-  return '危害';
-};
-
-const getPM25Color = (v: number) => {
-  if (v <= 15.4) return COLORS.good;
-  if (v <= 35.4) return COLORS.moderate;
-  if (v <= 54.4) return COLORS.unhealthySensitive;
-  if (v <= 150.4) return COLORS.unhealthy;
-  if (v <= 250.4) return COLORS.veryUnhealthy;
-  return COLORS.hazardous;
+const getAQIStatus = (aqi: number): string => {
+  const level = AQI_LEVELS.find(l => aqi >= l.min && aqi <= l.max) ?? AQI_LEVELS[AQI_LEVELS.length - 1];
+  return level.label;
 };
 
 const getO3Color = (v: number) => {
@@ -345,14 +328,53 @@ function TrendBars_WithFuture() {
 }
 ── 舊版結束 ── */
 
-function TrendBars() {
+// PM2.5 y 軸上限（μg/m³）：225.5 為「危害」等級下緣，超過此值以滿高顯示
+const PM25_MAX = 225.5;
+
+/** 把 PM2.5 μg/m³ 轉成 0–1 的比例（上限 PM25_MAX） */
+const pm25Ratio = (v: number) => Math.min(Math.max(v, 0) / PM25_MAX, 1);
+
+type TrendPoint = { t: string; pm25?: number | null };
+
+function TrendBars({ district }: { district: string }) {
   const BAR_W = 12;
   const BAR_GAP = 8;
-  const MAX_H = 74;
+  const MAX_H = 100;
   const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const [isOverflow, setIsOverflow] = React.useState(false);
+  const [tooltip, setTooltip] = React.useState<{ index: number; x: number; y: number } | null>(null);
+
+  // 判斷此行政區是否有對應的環境部測站
+  const sitename = useMemo(
+    () => Object.entries(EPA_STATION_TO_DISTRICT).find(([, d]) => d === district)?.[0] ?? null,
+    [district],
+  );
+
+  const [trendPoints, setTrendPoints] = React.useState<TrendPoint[]>([]);
+  const [trendLoading, setTrendLoading] = React.useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  React.useEffect(() => {
+    if (!sitename) {
+      setTrendPoints([]);
+      return;
+    }
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setTrendLoading(true);
+    fetch(`${API_BASE}/moe/history?station=${encodeURIComponent(sitename)}&hours=25`, {
+      credentials: 'include',
+      signal: ctrl.signal,
+    })
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((json: { past: TrendPoint[] }) => setTrendPoints(json.past ?? []))
+      .catch(err => { if (err.name !== 'AbortError') setTrendPoints([]); })
+      .finally(() => setTrendLoading(false));
+    return () => ctrl.abort();
+  }, [sitename]);
 
   React.useEffect(() => {
     const el = scrollRef.current;
@@ -362,36 +384,35 @@ function TrendBars() {
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [trendPoints]);
 
-  // 只產生過去 12h + 現在，共 13 個時間點，不含未來
+  // 建立過去 24h + 現在的時間槽，不含未來
   const slots = useMemo(() => {
     const now = new Date();
     const currentHour = now.getHours();
-    const items: { hour: number; date: Date; isPrediction: boolean; isNow: boolean }[] = [];
-
-    for (let i = 12; i >= 1; i -= 1) {
+    const items: { hour: number; date: Date; isNow: boolean }[] = [];
+    for (let i = 24; i >= 1; i -= 1) {
       const d = new Date(now);
       d.setHours(currentHour - i, 0, 0, 0);
-      items.push({ hour: d.getHours(), date: d, isPrediction: false, isNow: false });
+      items.push({ hour: d.getHours(), date: d, isNow: false });
     }
-
-    items.push({ hour: currentHour, date: new Date(now), isPrediction: false, isNow: true });
-
+    items.push({ hour: currentHour, date: new Date(now), isNow: true });
     return items;
   }, []);
 
-  // 只取前 13 筆資料（過去 12 小時 + 現在）
-  const data = TREND_DATA.slice(0, 13);
-  const totalWidth = data.length * (BAR_W + BAR_GAP) - BAR_GAP;
-  const nowOffset = 12 * (BAR_W + BAR_GAP) + BAR_W / 2;
+  // 把 API 回傳的資料對齊到時間槽（key：'YYYY-MM-DDTHH'）
+  const pm25ByHour = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const pt of trendPoints) {
+      const hh = pt.t.slice(11, 13);
+      const dateStr = pt.t.slice(0, 10);
+      if (pt.pm25 != null) map.set(`${dateStr}T${hh}`, pt.pm25);
+    }
+    return map;
+  }, [trendPoints]);
 
-  const barColor = (value: number) => {
-    if (value <= 0.3) return '#7ec480';
-    if (value <= 0.5) return '#f2d44a';
-    if (value <= 0.7) return '#f87171';
-    return '#c07bc0';
-  };
+  const totalWidth = slots.length * (BAR_W + BAR_GAP) - BAR_GAP;
+  const nowOffset = 24 * (BAR_W + BAR_GAP) + BAR_W / 2;
 
   const dateLabel = (index: number) => {
     if (index === 0) return null;
@@ -401,15 +422,43 @@ function TrendBars() {
     return `${curr.date.getMonth() + 1}/${curr.date.getDate()}(${WEEK[curr.date.getDay()]})`;
   };
 
-  return (
-    <>
-      <div className="trend-heading">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+  // 無測站行政區
+  if (!sitename) {
+    return (
+      <>
+        <div className="trend-heading">
           <div className="dash-section-label" style={{ marginBottom: 0 }}>
             <div className="dash-section-dot" />
             <span>PM<sub style={{ fontSize: '0.75em' }}>2.5</sub> 趨勢</span>
           </div>
-          <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa', fontStyle: 'italic' }}>mock data</span>
+        </div>
+        <div style={{ padding: '24px 0 8px', color: '#7A9AC0', fontSize: 13, fontWeight: 600, textAlign: 'center' }}>
+          此區無提供監測資料
+        </div>
+      </>
+    );
+  }
+
+  const activeSlot = tooltip !== null ? slots[tooltip.index] : null;
+  const activeDateKey = activeSlot
+    ? `${activeSlot.date.getFullYear()}-${String(activeSlot.date.getMonth() + 1).padStart(2, '0')}-${String(activeSlot.date.getDate()).padStart(2, '0')}T${String(activeSlot.hour).padStart(2, '0')}`
+    : null;
+  const activePm25 = activeDateKey ? (pm25ByHour.get(activeDateKey) ?? null) : null;
+
+  return (
+    <>
+      <div className="trend-heading">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="dash-section-label" style={{ marginBottom: 18 }}>
+            <div className="dash-section-dot" />
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 9 }}>
+              <span>
+                PM<sub style={{ fontSize: '0.75em', lineHeight: 0 }}>2.5</sub> 趨勢
+              </span>
+              <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa' }}>{sitename}站</span>
+            </div>
+          </div>
+          
         </div>
         {isOverflow && (
           <span className="scroll-hint">
@@ -418,46 +467,63 @@ function TrendBars() {
           </span>
         )}
       </div>
-      <div className="trend-scroll" ref={scrollRef}>
-        <div className="trend-inner" style={{ width: totalWidth }}>
-          <div className="trend-date-row">
-            {data.map((_, index) => {
-              const label = dateLabel(index);
-              if (!label) return null;
-              return (
-                <span key={index} className="trend-date-label" style={{ left: index * (BAR_W + BAR_GAP) - 10 }}>
-                  {label}
-                </span>
-              );
-            })}
-          </div>
 
-          <div className="trend-bars" style={{ gap: BAR_GAP }}>
-            {data.map((value, index) => {
-              const slot = slots[index] ?? { isPrediction: false, isNow: false };
-              const label = dateLabel(index);
-              return (
-                <div key={index} className="trend-bar-wrap" style={{ width: BAR_W }}>
-                  {label && <span className="trend-day-line" />}
-                  <span
-                    className="trend-bar"
-                    style={{
-                      height: Math.max(5, value * MAX_H),
-                      width: BAR_W,
-                      backgroundColor: barColor(value),
-                      borderColor: slot.isNow ? '#93C5FD' : 'transparent',
+      {trendLoading ? (
+        <div style={{ padding: '24px 0 8px', display: 'flex', justifyContent: 'center' }}>
+          <LoadingSpinner size={18} label="載入趨勢資料…" />
+        </div>
+      ) : (
+        <div className="trend-scroll" ref={scrollRef} onMouseLeave={() => setTooltip(null)}>
+          <div className="trend-inner" style={{ width: totalWidth }}>
+            <div className="trend-date-row">
+              {slots.map((_, index) => {
+                const label = dateLabel(index);
+                if (!label) return null;
+                return (
+                  <span key={index} className="trend-date-label" style={{ left: index * (BAR_W + BAR_GAP) - 10 }}>
+                    {label}
+                  </span>
+                );
+              })}
+            </div>
+
+            <div className="trend-bars" style={{ gap: BAR_GAP }}>
+              {slots.map((slot, index) => {
+                const dateKey = `${slot.date.getFullYear()}-${String(slot.date.getMonth() + 1).padStart(2, '0')}-${String(slot.date.getDate()).padStart(2, '0')}T${String(slot.hour).padStart(2, '0')}`;
+                const pm25 = pm25ByHour.get(dateKey) ?? null;
+                const ratio = pm25 != null ? pm25Ratio(pm25) : 0;
+                const color = pm25 != null ? getPM25Color(pm25) : '#D9D9D9';
+                const label = dateLabel(index);
+                const isActive = tooltip?.index === index;
+                return (
+                  <div
+                    key={index}
+                    className="trend-bar-wrap"
+                    style={{ width: BAR_W }}
+                    onMouseEnter={e => {
+                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      setTooltip({ index, x: rect.left + rect.width / 2, y: rect.top });
                     }}
-                  />
-                </div>
-              );
-            })}
-          </div>
+                  >
+                    {label && <span className="trend-day-line" />}
+                    <span
+                      className="trend-bar"
+                      style={{
+                        height: Math.max(pm25 != null ? 4 : 2, ratio * MAX_H),
+                        width: BAR_W,
+                        backgroundColor: color,
+                        opacity: pm25 != null ? 1 : 0.35,
+                        borderColor: slot.isNow ? '#93C5FD' : isActive ? 'rgba(255,255,255,0.7)' : 'transparent',
+                        filter: isActive ? 'brightness(1.15)' : undefined,
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
 
-          <div className="trend-hour-row">
-            {data.map((_, index) => {
-              const slot = slots[index];
-              if (!slot) return null;
-              return (
+            <div className="trend-hour-row">
+              {slots.map((slot, index) => (
                 <span
                   key={index}
                   className={`trend-hour${slot.isNow ? ' now' : ''}`}
@@ -465,16 +531,35 @@ function TrendBars() {
                 >
                   {String(slot.hour).padStart(2, '0')}
                 </span>
-              );
-            })}
-          </div>
+              ))}
+            </div>
 
-          <div className="trend-footer">
-            <span>過去 12h</span>
-            <strong style={{ left: nowOffset - 14 }}>NOW</strong>
+            <div className="trend-footer">
+              <span>過去 24h</span>
+              <strong style={{ left: nowOffset - 14 }}>NOW</strong>
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {tooltip !== null && activeSlot !== null && (
+        <div
+          className="trend-tooltip"
+          style={{ left: tooltip.x, top: tooltip.y }}
+        >
+          <span className="trend-tooltip-time">
+            {`${String(activeSlot.date.getMonth() + 1).padStart(2, '0')}/${String(activeSlot.date.getDate()).padStart(2, '0')} ${String(activeSlot.hour).padStart(2, '0')}:00`}
+            {activeSlot.isNow && <em> NOW</em>}
+          </span>
+          {activePm25 != null ? (
+            <strong style={{ color: getPM25Color(activePm25) }}>
+              {activePm25} <small>μg/m³</small>
+            </strong>
+          ) : (
+            <span className="trend-tooltip-nodata">無資料</span>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -1248,14 +1333,14 @@ function DashboardStyles() {
       }
 
       .trend-bars {
-        height: 80px;
+        height: 110px;
         display: flex;
         align-items: flex-end;
       }
 
       .trend-bar-wrap {
         position: relative;
-        height: 80px;
+        height: 110px;
         flex-shrink: 0;
         display: flex;
         align-items: flex-end;
@@ -1267,7 +1352,7 @@ function DashboardStyles() {
         bottom: 0;
         left: 50%;
         width: 1.5px;
-        height: 70px;
+        height: 100px;
         transform: translateX(-50%);
         background: ${C.primary};
         z-index: 0;
@@ -1279,6 +1364,58 @@ function DashboardStyles() {
         display: block;
         border: 1px solid transparent;
         border-radius: 4px;
+        transition: filter 0.1s ease, border-color 0.1s ease;
+        cursor: default;
+      }
+
+      .trend-tooltip {
+        position: fixed;
+        z-index: 999;
+        transform: translate(-50%, calc(-100% - 10px));
+        background: rgba(255, 255, 255, 0.97);
+        border: 1px solid rgba(72, 149, 236, 0.22);
+        border-radius: 8px;
+        padding: 6px 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        pointer-events: none;
+        white-space: nowrap;
+        box-shadow: 0 4px 16px rgba(72, 149, 236, 0.12);
+      }
+
+      .trend-tooltip-time {
+        font-size: 10px;
+        font-weight: 700;
+        color: rgba(93, 115, 137, 0.75);
+        letter-spacing: 0.3px;
+      }
+
+      .trend-tooltip-time em {
+        font-style: normal;
+        color: ${C.primary};
+        margin-left: 4px;
+      }
+
+      .trend-tooltip strong {
+        font-size: 15px;
+        font-weight: 800;
+        line-height: 1.2;
+      }
+
+      .trend-tooltip strong small {
+        font-size: 10px;
+        font-weight: 600;
+        opacity: 0.6;
+        margin-left: 2px;
+        color: ${C.hint};
+      }
+
+      .trend-tooltip-nodata {
+        font-size: 11px;
+        color: ${C.hint};
+        font-weight: 600;
       }
 
       .trend-hour-row {
@@ -1532,11 +1669,11 @@ function DashboardStyles() {
 
         .trend-bars,
         .trend-bar-wrap {
-          height: 55px;
+          height: 80px;
         }
 
         .trend-day-line {
-          height: 50px;
+          height: 76px;
         .trend-heading {
           height: auto;
           min-height: 22px;
@@ -1594,11 +1731,11 @@ function DashboardStyles() {
 
         .trend-bars,
         .trend-bar-wrap {
-          height: 62px;
+          height: 85px;
         }
 
         .trend-day-line {
-          height: 58px;
+          height: 80px;
         }
 
         .trend-footer {
@@ -1909,7 +2046,7 @@ export default function DashboardPage() {
             </div>
 
             <section className="trend-section">
-              <TrendBars />
+              <TrendBars district={district} />
             </section>
           </div>
 
