@@ -93,15 +93,22 @@ def parse_concentration(val) -> Optional[float]:
 
 
 def ensure_tydep_station_names(conn) -> None:
-    """同步 TYDEP 測站命名，避免前端與 MOE 觀音站混淆。"""
+    """同步 TYDEP 測站顯示名稱（與 database/tydep_stations_schema.sql 一致）。
+
+    觀音站不能只叫「觀音」，會跟環境部觀音站混淆。
+    """
     with conn.cursor() as cur:
         cur.execute(
             """
-            UPDATE tydep_stations
-            SET station_name = '觀音_N',
-                district = '觀音區',
+            UPDATE tydep_stations AS t
+            SET station_name = v.station_name,
+                district = v.district,
                 updated_at = NOW()
-            WHERE station_id = 'TYDEP_Guanyin'
+            FROM (VALUES
+                ('TYDEP_Guanyin', '觀音產業園區', '觀音區'),
+                ('TYDEP_Huaya',   '華亞科技園區', '龜山區')
+            ) AS v(station_id, station_name, district)
+            WHERE t.station_id = v.station_id
             """
         )
 
