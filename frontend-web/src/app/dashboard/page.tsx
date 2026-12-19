@@ -227,7 +227,8 @@ function HBar({
   );
 }
 
-function TrendBars() {
+/* ── 舊版 TrendBars（含未來 12h 預測）── 保留備用，已改為下方僅顯示過去和現在的版本
+function TrendBars_WithFuture() {
   const BAR_W = 12;
   const BAR_GAP = 8;
   const MAX_H = 74;
@@ -267,10 +268,10 @@ function TrendBars() {
       if (value <= 0.7) return '#999999';
       return '#7B7B7B';
     }
-    if (value <= 0.3) return '#7ec480'; 
-    if (value <= 0.5) return '#f2d44a';  
-    if (value <= 0.7) return '#f87171';  
-    return '#c07bc0'; 
+    if (value <= 0.3) return '#7ec480';
+    if (value <= 0.5) return '#f2d44a';
+    if (value <= 0.7) return '#f87171';
+    return '#c07bc0';
   };
 
   const dateLabel = (index: number) => {
@@ -340,6 +341,141 @@ function TrendBars() {
         </div>
       </div>
     </div>
+  );
+}
+── 舊版結束 ── */
+
+function TrendBars() {
+  const BAR_W = 12;
+  const BAR_GAP = 8;
+  const MAX_H = 74;
+  const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [isOverflow, setIsOverflow] = React.useState(false);
+
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const check = () => setIsOverflow(el.scrollWidth > el.clientWidth);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // 只產生過去 12h + 現在，共 13 個時間點，不含未來
+  const slots = useMemo(() => {
+    const now = new Date();
+    const currentHour = now.getHours();
+    const items: { hour: number; date: Date; isPrediction: boolean; isNow: boolean }[] = [];
+
+    for (let i = 12; i >= 1; i -= 1) {
+      const d = new Date(now);
+      d.setHours(currentHour - i, 0, 0, 0);
+      items.push({ hour: d.getHours(), date: d, isPrediction: false, isNow: false });
+    }
+
+    items.push({ hour: currentHour, date: new Date(now), isPrediction: false, isNow: true });
+
+    return items;
+  }, []);
+
+  // 只取前 13 筆資料（過去 12 小時 + 現在）
+  const data = TREND_DATA.slice(0, 13);
+  const totalWidth = data.length * (BAR_W + BAR_GAP) - BAR_GAP;
+  const nowOffset = 12 * (BAR_W + BAR_GAP) + BAR_W / 2;
+
+  const barColor = (value: number) => {
+    if (value <= 0.3) return '#7ec480';
+    if (value <= 0.5) return '#f2d44a';
+    if (value <= 0.7) return '#f87171';
+    return '#c07bc0';
+  };
+
+  const dateLabel = (index: number) => {
+    if (index === 0) return null;
+    const curr = slots[index];
+    const prev = slots[index - 1];
+    if (!curr || !prev || curr.date.getDate() === prev.date.getDate()) return null;
+    return `${curr.date.getMonth() + 1}/${curr.date.getDate()}(${WEEK[curr.date.getDay()]})`;
+  };
+
+  return (
+    <>
+      <div className="trend-heading">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="dash-section-label" style={{ marginBottom: 0 }}>
+            <div className="dash-section-dot" />
+            <span>PM<sub style={{ fontSize: '0.75em' }}>2.5</sub> 趨勢</span>
+          </div>
+          <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa', fontStyle: 'italic' }}>mock data</span>
+        </div>
+        {isOverflow && (
+          <span className="scroll-hint">
+            <ChevronsRight size={13} />
+            左右滑動查看
+          </span>
+        )}
+      </div>
+      <div className="trend-scroll" ref={scrollRef}>
+        <div className="trend-inner" style={{ width: totalWidth }}>
+          <div className="trend-date-row">
+            {data.map((_, index) => {
+              const label = dateLabel(index);
+              if (!label) return null;
+              return (
+                <span key={index} className="trend-date-label" style={{ left: index * (BAR_W + BAR_GAP) - 10 }}>
+                  {label}
+                </span>
+              );
+            })}
+          </div>
+
+          <div className="trend-bars" style={{ gap: BAR_GAP }}>
+            {data.map((value, index) => {
+              const slot = slots[index] ?? { isPrediction: false, isNow: false };
+              const label = dateLabel(index);
+              return (
+                <div key={index} className="trend-bar-wrap" style={{ width: BAR_W }}>
+                  {label && <span className="trend-day-line" />}
+                  <span
+                    className="trend-bar"
+                    style={{
+                      height: Math.max(5, value * MAX_H),
+                      width: BAR_W,
+                      backgroundColor: barColor(value),
+                      borderColor: slot.isNow ? '#93C5FD' : 'transparent',
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="trend-hour-row">
+            {data.map((_, index) => {
+              const slot = slots[index];
+              if (!slot) return null;
+              return (
+                <span
+                  key={index}
+                  className={`trend-hour${slot.isNow ? ' now' : ''}`}
+                  style={{ left: index * (BAR_W + BAR_GAP) - 5 }}
+                >
+                  {String(slot.hour).padStart(2, '0')}
+                </span>
+              );
+            })}
+          </div>
+
+          <div className="trend-footer">
+            <span>過去 12h</span>
+            <strong style={{ left: nowOffset - 14 }}>NOW</strong>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -1765,19 +1901,6 @@ export default function DashboardPage() {
             </div>
 
             <section className="trend-section">
-              <div className="trend-heading">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <div className="dash-section-label" style={{ marginBottom: 0 }}>
-                    <div className="dash-section-dot" />
-                    <span>PM<sub style={{ fontSize: '0.75em' }}>2.5</sub> 趨勢</span>
-                  </div>
-                  <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa', fontStyle: 'italic' }}>mock data</span>
-                </div>
-                <span className="scroll-hint">
-                  <ChevronsRight size={13} />
-                  左右滑動查看
-                </span>
-              </div>
               <TrendBars />
             </section>
           </div>
