@@ -18,7 +18,7 @@ GET /api/explorer/timeseries?source=氣象署&station=中壢區      (station �
 資料來源
 - 環境部       過去：環境部開放資料 AQI 歷史資料（MOE_HISTORY_DATASET），即時呼叫 API
 - 桃園市環保局 過去：tydep_hourly_data（每小時匯入）
-- 中大空品站   過去：NAQO Supabase，整點平均
+- 中大空品站   過去：NAQO API（VM 上的 naqo-v2），整點平均
 - 氣象署       未來：F-D0047-005 鄉鎮逐 3 小時預報；過去：cwa_hourly_data
                （scripts/update_cwa_realtime.py 每小時存一筆 O-A0001-001 觀測）
 空品目前沒有官方「逐站、逐時」預報，所以空品只有過去。
@@ -48,7 +48,7 @@ from ..models.user import User
 from ..services.naqo_client import (
     NaqoConfigError,
     _pollutant_raw_value,
-    fetch_supabase_rows,
+    fetch_naqo_rows,
     normalize_observed_at,
 )
 from ..services.naqo_quality import parse_concentration
@@ -247,15 +247,11 @@ async def _tydep_past(db: AsyncSession, station: str) -> Tuple[List[dict], List[
     return rows, notes
 
 
-# ─── 中大空品站：過去 24 小時（Supabase，整點平均） ──────────────────
+# ─── 中大空品站：過去 24 小時（NAQO API，整點平均） ──────────────────
 
 async def _naqo_past(hours: int = WINDOW_HOURS) -> Tuple[List[dict], List[str]]:
     try:
-        rows = await fetch_supabase_rows({
-            "select": "*",
-            "order": "observed_at.desc",
-            "limit": "1000",
-        })
+        rows = await fetch_naqo_rows(1000)
     except NaqoConfigError:
         return [], ["中大空品站資料來源尚未設定。"]
     except httpx.HTTPError as err:
@@ -530,7 +526,7 @@ async def export_all_stations(
     匯出全部來源、全部測站的過去 N 小時資料（長表格式 CSV，UTF-8 BOM，Excel 可直接開）。
     - 環保局、氣象署：資料庫（含全部測項與資料品質）
     - 環境部：AQI 歷史 API（6 站，結果快取 10 分鐘；失敗時退回 gov_cache 最新一筆）
-    - 中大空品站：NAQO Supabase 整點平均
+    - 中大空品站：NAQO API 整點平均
     """
     import csv
     import io

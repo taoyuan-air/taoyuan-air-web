@@ -22,7 +22,7 @@
 | 1 | 環境部空品站 | `data/raw/moe-stations/` | 後端直接呼叫環境部 API |
 | 2 | 氣象署 | `data/raw/cwa-stations/` | 後端直接呼叫氣象署 API |
 | 3 | 環保局空品站 4 站＋觀音工業區氣象站 4 站 | `data/raw/tydep-stations/` | 環保局 SFTP → watcher → `data/raw/tydep-stations/realtime/` → 每小時匯入 |
-| 4 | NAQO 中大空品站 | Supabase 同步到 `naqo_hourly_data` | 後端直接查 Supabase |
+| 4 | NAQO 中大空品站 | NAQO 團隊的資料庫（2026-12-01 起在同一台 VM 的 naqo-v2） | 後端直接查 NAQO API（`NAQO_API_BASE`） |
 | 5 | 排放源（TEDS、特殊排放點源） | `data/raw/teds-point/`、`teds-grid/`、`exam-point/` | —（不更新） |
 | 6 | IOP（僅 IOP 期間） | VM 的 `/data/sftp_root/uploads/TYDEP/2026IOP{1,2}/` | —（上傳後手動匯入） |
 
