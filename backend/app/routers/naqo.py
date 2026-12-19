@@ -21,11 +21,9 @@ router = APIRouter(
 @router.get("/status")
 @limiter.limit("60/minute")
 async def get_status(request: Request):
-    configured = bool(settings.NAQO_SUPABASE_URL and settings.NAQO_SUPABASE_ANON_KEY)
     return {
-        "configured": configured,
-        "source": "Supabase",
-        "table": settings.NAQO_SUPABASE_TABLE,
+        "configured": bool(settings.NAQO_API_BASE),
+        "source": "NAQO API (VM)",
         "defaultDataType": settings.NAQO_DEFAULT_DATA_TYPE,
     }
 

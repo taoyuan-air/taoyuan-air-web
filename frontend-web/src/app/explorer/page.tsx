@@ -857,7 +857,7 @@ export default function ExplorerPage() {
     const ctrl = new AbortController();
     fetch(`${API_BASE}/naqo/latest?limit=20`, { signal: ctrl.signal })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<NaqoApiResponse>; })
-      .then(r => { setNaqoCards(r.data); if (r.error) setNaqoError('中大空品站 Supabase 尚未設定或目前無法讀取。'); })
+      .then(r => { setNaqoCards(r.data); if (r.error) setNaqoError('中大空品站資料目前無法讀取。'); })
       .catch(e => { if (e.name !== 'AbortError') setNaqoError('中大空品站資料載入失敗。'); })
       .finally(() => { if (!ctrl.signal.aborted) setNaqoLoading(false); });
     return () => ctrl.abort();
