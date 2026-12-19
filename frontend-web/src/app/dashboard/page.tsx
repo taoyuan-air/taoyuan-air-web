@@ -1659,7 +1659,7 @@ export default function DashboardPage() {
     fetch(`${API_BASE}/cwa?district=${encodeURIComponent(district)}`)
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(({ data: { current, forecast, past1hrRain }, isFallback }) => {
-        if (isFallback) return;   // 假資料不顯示，維持 null → 顯示「目前無資料」
+        if (isFallback) return;   // 假資料不顯示，維持 null → 顯示「此區無提供監測資料」
         setCurrentWeather(current);
         setForecast(forecast);
         setPast1hrRain(past1hrRain);
@@ -1698,8 +1698,8 @@ export default function DashboardPage() {
   const so2  = live?.so2  ?? null;
   const co   = live?.co   ?? null;
   const pm10 = live?.pm10 ?? null;
-  const activity = getActivityInfo(aqi ?? 0);
-  const ActivityIcon = activity.icon;
+  const activity = aqi !== null ? getActivityInfo(aqi) : null;
+  const ActivityIcon = activity?.icon ?? null;
 
   const weatherOverlay: WeatherOverlay | null = currentWeather
     ? {
@@ -1772,7 +1772,7 @@ export default function DashboardPage() {
                     </div>
                   ) : (
                     <div className="aqi-block" style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600, padding: '24px 0', textAlign: 'center' }}>
-                      {moeLoading ? <LoadingSpinner size={22} label="載入中…" /> : '目前無資料'}
+                      {moeLoading ? <LoadingSpinner size={22} label="載入中…" /> : '此區無提供監測資料'}
                     </div>
                   )}
                 </div>
@@ -1892,12 +1892,20 @@ export default function DashboardPage() {
           <div className="dashboard-lower-row">
             <div>
               <SecLabel title="活動建議" />
-              <div className="advice-card" style={{ backgroundColor: `${activity.color}18`, border: `1px solid ${activity.color}55` }}>
-                <span className="advice-icon" style={{ backgroundColor: `${activity.color}28`, borderColor: `${activity.color}88` }}>
-                  <ActivityIcon size={18} color={activity.color} />
-                </span>
-                <p>{activity.advice}</p>
-              </div>
+              {activity && ActivityIcon ? (
+                <div className="advice-card" style={{ backgroundColor: `${activity.color}18`, border: `1px solid ${activity.color}55` }}>
+                  <span className="advice-icon" style={{ backgroundColor: `${activity.color}28`, borderColor: `${activity.color}88` }}>
+                    <ActivityIcon size={18} color={activity.color} />
+                  </span>
+                  <p>{activity.advice}</p>
+                </div>
+              ) : (
+                <div className="advice-card" style={{ backgroundColor: 'rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.08)' }}>
+                  <p style={{ color: '#7A9AC0' }}>
+                    {moeLoading ? '載入中…' : '此區無提供監測資料'}
+                  </p>
+                </div>
+              )}
             </div>
 
             <section className="trend-section">

@@ -354,7 +354,7 @@ export default function HealthPage() {
             border: '1px solid rgba(120,140,160,0.25)',
             color: C.hint,
           }}>
-            目前無資料
+            此區無提供監測資料
           </span>
         )}
       </div>
