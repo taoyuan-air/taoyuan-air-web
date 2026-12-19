@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronLeft, Wind, FlaskConical, Microscope, Calendar, Atom, Map, Radio, Droplets, Plane, ScanLine } from 'lucide-react';
+import { ChevronLeft, Wind, FlaskConical, Microscope, Calendar, Atom, Map, Radio, Droplets, Plane, ScanLine, BookOpen } from 'lucide-react';
 import { fetchIOPs, type IOPSummary } from '@/lib/iopApi';
 import { fetchStations, type StationInfo } from '@/lib/windLidarApi';import IOPWindLidar from './IOPWindLidar';
 import IOPVocsTable from './IOPVocsTable';
@@ -410,6 +410,7 @@ export default function IOPView({ onDetailChange }: { onDetailChange?: (open: bo
 
 function IOPViewInner({ onDetailChange }: { onDetailChange?: (open: boolean) => void }) {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const [iops, setIops]               = useState<IOPSummary[]>([]);
   const [stations, setStations]       = useState<StationInfo[]>([]);
   const [selectedIop, setSelectedIop] = useState<IOPSummary | null>(null);
@@ -528,7 +529,68 @@ function IOPViewInner({ onDetailChange }: { onDetailChange?: (open: boolean) => 
               IOP 密集觀測
             </h1>
           </div>
+          <button
+            className="iop-instruments-btn"
+            onClick={() => router.push('/instruments?from=events')}
+            title="查看介紹 →"
+          >
+            <span className="iop-instruments-btn-label">儀器介紹？</span>
+            <span className="iop-instruments-btn-hover-text">查看介紹 →</span>
+          </button>
         </div>
+
+        <style>{`
+          .iop-instruments-btn {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 11px;
+            border-radius: 999px;
+            border: 1.5px solid ${C.roseBorder};
+            background: rgba(255,255,255,0.80);
+            color: ${C.muted};
+            font-size: 11px;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            white-space: nowrap;
+            overflow: hidden;
+            transition: color 0.22s, border-color 0.22s, background 0.22s, box-shadow 0.22s;
+            box-shadow: 0 1px 6px rgba(72,149,236,0.10);
+            flex-shrink: 0;
+          }
+          .iop-instruments-btn-label {
+            transition: opacity 0.2s, transform 0.2s;
+          }
+          .iop-instruments-btn-hover-text {
+            position: absolute;
+            left: 50%; top: 50%;
+            transform: translate(-50%, -50%) translateY(6px);
+            opacity: 0;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+            pointer-events: none;
+            transition: opacity 0.2s, transform 0.2s;
+          }
+          .iop-instruments-btn:hover {
+            background: ${C.rose};
+            border-color: ${C.rose};
+            color: #fff;
+            box-shadow: 0 3px 14px rgba(72,149,236,0.35);
+          }
+          .iop-instruments-btn:hover .iop-instruments-btn-label {
+            opacity: 0;
+            transform: translateY(-6px);
+          }
+          .iop-instruments-btn:hover .iop-instruments-btn-hover-text {
+            opacity: 1;
+            transform: translate(-50%, -50%) translateY(0);
+          }
+          .iop-instruments-btn:active { transform: scale(0.96); }
+        `}</style>
 
         {/* IOP 卡片（一行兩欄，橫向；小螢幕單欄）*/}
         <div className="iop-card-grid">

@@ -518,6 +518,7 @@ function InstrumentsPageInner() {
   const initialTab = (searchParams.get('tab') === 'wind-lidar' ? 'wind-lidar' : 'uav') as 'uav' | 'wind-lidar';
   const fromIop    = searchParams.get('from_iop');
   const fromSubtab = searchParams.get('from_subtab');
+  const fromEvents = searchParams.get('from') === 'events';
   const [tab, setTab]         = useState<'uav' | 'wind-lidar'>(initialTab);
   // openId  = 實際顯示中的節點（面板可見）
   // visId   = 右側面板渲染的節點（切換時短暫保留舊內容）
@@ -588,6 +589,8 @@ function InstrumentsPageInner() {
           onClick={() => {
             if (fromIop && fromSubtab) {
               router.push(`/events?iop=${fromIop}&subtab=${fromSubtab}`);
+            } else if (fromEvents) {
+              router.push('/events');
             } else {
               router.back();
             }
