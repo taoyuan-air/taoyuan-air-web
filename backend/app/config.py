@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     NAQO_API_BASE: Optional[str] = "http://127.0.0.1:8002/api/naqo"
     NAQO_DEFAULT_DATA_TYPE: str = "min60"
     NAQO_TZ_WORKAROUND: bool = False
-    # 已停用：舊 Supabase 設定，保留欄位讓舊的 .env 不會報錯（scripts/sync_naqo.py 仍會讀）
+    # 已停用：舊 Supabase 設定。保留欄位只是讓還留著這幾行的舊 .env 不會啟動失敗，可以從 .env 刪掉
     NAQO_SUPABASE_URL: Optional[str] = None
     NAQO_SUPABASE_ANON_KEY: Optional[str] = None
     NAQO_SUPABASE_TABLE: str = "min60"

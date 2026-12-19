@@ -1,5 +1,5 @@
 -- NAQO 中大空品站資料庫 schema
--- 第一階段前端可直接透過 backend adapter 查 Supabase；本 schema 供第二階段本地 cache/history 使用。
+-- 已停止更新：NAQO 於 2026-12-01 搬到 VM，後端直接讀 NAQO API；本表僅保留舊的本地備份資料。
 
 CREATE EXTENSION IF NOT EXISTS postgis;
 

@@ -12,7 +12,7 @@
 | `cwa_stations_schema.sql` | 2. 氣象署 | 測站與小時觀測（歷史＋即時） |
 | `tydep_stations_schema.sql` | 3. 環保局 | 空品站 4 站＋觀音工業區氣象站 4 站、15 個量測項目（歷史＋即時） |
 | `migrate_tydep_v2.sql` | 3. 環保局 | 舊版 TYDEP 資料表升級用，見下方「TYDEP 升級」 |
-| `naqo_schema.sql` | 4. NAQO 中大空品站 | Supabase 同步到本地的小時資料 |
+| `naqo_schema.sql` | 4. NAQO 中大空品站 | 舊版本地備份表（已停止更新，見下方「NAQO」） |
 | `teds_point_schema.sql` | 5. 排放源 | TEDS 點源位置與年排放量 |
 | `teds_grid_schema.sql` | 5. 排放源 | TEDS 網格源 |
 | `exam_point_schema.sql` | 5. 排放源 | 特殊排放點源（固定污染源戴奧辛/重金屬/HCl 檢測） |
@@ -81,7 +81,7 @@ docker exec -i taoyuan-air-db psql -U taoyuan_user -d taoyuan_air -v ON_ERROR_ST
 | MOE | `monitor_date` 月分區 | `import_moe_stations.py` | 即時由後端呼叫 API；`update_moe_monthly.py` 以 history 覆蓋 realtime |
 | CWA | `monitor_date` 月分區 | `import_cwa_stations.py` | 即時由後端呼叫 API；`update_cwa_monthly.py` 以 history 覆蓋 realtime |
 | TYDEP | `monitor_date` 月分區 | `import_tydep_stations.py` | 即時：每小時排程執行 `update_tydep_realtime.py`，寫入 realtime，不覆蓋 history |
-| NAQO | 不分區 | `sync_naqo.py` | 以 Supabase 的 `inserted_at` 浮標增量同步 |
+| NAQO | 不分區 | （已停用） | 不再同步；網頁直接讀 NAQO API |
 | TEDS 點源、網格 | 不分區 | `import_teds_point.py`、`import_teds_grid.py` | 不更新；重複略過 |
 | 特殊排放點源 | 不分區 | `import_exam_point.py` | 以 `(source_id, item_id, exam_date)` UPSERT |
 | IOP UAS | `flight_id` LIST 分區 | `import_iop_uas.py` | IOP 新檔上傳後手動匯入；整趟飛行重寫 |
@@ -94,13 +94,12 @@ docker exec -i taoyuan-air-db psql -U taoyuan_user -d taoyuan_air -v ON_ERROR_ST
 
 ## NAQO
 
-NAQO 資料來源是 Supabase。後端即時資料直接查 Supabase；歷史資料同步到本地 `naqo_hourly_data`：
+NAQO（中大空品站）的資料由 NAQO 團隊維護，**不存進我們的資料庫**。
 
-```bash
-python scripts/sync_naqo.py
-```
-
-連線設定寫在 `backend/.env`（範本見 `backend/.env.example`），**不要把真正的 `NAQO_SUPABASE_ANON_KEY` 提交到 Git**。
+- 2026-12-01 起 NAQO 從 Supabase 搬到同一台 VM（`naqo-v2-*` 容器、`~/naqo-v2`），舊的 Supabase 已停用
+- 後端直接讀 VM 本機的 NAQO API：`NAQO_API_BASE`（預設 `http://127.0.0.1:8002/api/naqo`），不需要金鑰
+- 原本把 Supabase 抄到本地 `naqo_hourly_data` 的 `sync_naqo.py`、`import_naqo_supabase.py` 已刪除；表裡的舊資料保留，不再更新
+- `naqo-v2-*` 容器、`~/naqo-v2`、`~/tyair/naqo`（`sync-min60.sh` 等排程）都是 NAQO 團隊的，不要動
 
 ## 重建資料表
 
