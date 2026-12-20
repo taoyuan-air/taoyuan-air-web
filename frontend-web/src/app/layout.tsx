@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { TopNav } from "@/components/navigation/TopNav";
-import { AppFooter } from "@/components/common/AppFooter";
+import { SiteFrame } from "@/components/navigation/SiteFrame";
 import { AuthProvider } from "@/lib/auth-context";
 import "./globals.css";
 
@@ -19,9 +18,7 @@ export default function RootLayout({
     <html lang="zh-TW" suppressHydrationWarning>
       <body style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
         <AuthProvider>
-          <TopNav />
-          <main style={{ paddingTop: 80, flex: 1 }}>{children}</main>
-          <AppFooter />
+          <SiteFrame>{children}</SiteFrame>
         </AuthProvider>
       </body>
     </html>
