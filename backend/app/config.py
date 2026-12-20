@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     CWA_API_KEY: Optional[str] = None
     MOE_API_KEY: Optional[str] = None
 
-    ML_HISTORY_RUN_ID: str = 'full-history-20261113-v1'
+    ML_HISTORY_RUN_ID: str = 'regional-history-16-20261118-v1'
     ML_PYTHON: Optional[str] = None
     ML_DATA_ROOT: Optional[str] = None
 

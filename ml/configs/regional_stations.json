@@ -9,7 +9,6 @@
     {"station_id": "5", "station_name": "土城", "county": "新北市", "latitude": 24.982528, "longitude": 121.451861},
     {"station_id": "6", "station_name": "板橋", "county": "新北市", "latitude": 25.012972, "longitude": 121.458667},
     {"station_id": "22", "station_name": "湖口", "county": "新竹縣", "latitude": 24.90009696, "longitude": 121.03886894},
-    {"station_id": "23", "station_name": "竹東", "county": "新竹縣", "latitude": 24.74091408, "longitude": 121.08895493},
     {"station_id": "24", "station_name": "新竹", "county": "新竹市", "latitude": 24.8056356, "longitude": 120.97236752}
   ]
 }

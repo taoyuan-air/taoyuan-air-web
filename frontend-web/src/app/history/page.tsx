@@ -99,7 +99,7 @@ export default function HistoryPage() {
           <Popover.Portal><Popover.Content className={styles.detailsPanel} sideOffset={10} align="end" collisionPadding={12} aria-label="地圖說明">
             <h2>關於這張地圖</h2>
             <p>以台灣時間顯示小時 PM2.5 空間推估，每格 3 km × 3 km，邊界依桃園市界裁切。</p>
-            <p>配色每 2 µg/m³ 一階，由淺至深，跨日期固定；七大濃度區間參考日空氣品質指標文件。本圖不是日 AQI 或 24 小時平均。</p>
+            <p>配色每 2 µg/m³ 一階（0–未滿 2、2–未滿 4，依此類推），由綠經黃、橘、紅至紫與深紫，跨日期使用固定色階。圖例各濃度區間等高顯示，切點參考日空氣品質指標文件。本圖不是日 AQI 或 24 小時平均。</p>
             <p>網格值為格內代表點推估。離測站較遠的地區，尤其南部山區，請審慎解讀。</p>
             {dates.length > 0 && <p>可用日期：{dates[0]} 至 {dates[dates.length - 1]}。</p>}
           </Popover.Content></Popover.Portal>
@@ -127,7 +127,7 @@ export default function HistoryPage() {
         '此日期沒有足夠資料，請選擇其他日期。' : data ?
         <><span className={styles.statusDot} /><span>{data.metadata.timestamp.slice(0, 16).replace('T', ' · ')}</span><span className={styles.statusHint}>點擊網格查看詳情</span></> : '請選擇日期與時間。'}
       </div>
-    <aside className={styles.legend} aria-label="PM2.5 濃度分段色階，數字標示各級切點，各色段等高">
+    <aside className={styles.legend} aria-label="PM2.5 濃度色階，每 2 微克每立方公尺一階，由綠至紫，數字標示濃度切點，各區間等高">
       <span className={styles.legendTitle}>PM2.5<span>µg/m³</span></span>
       <div className={styles.legendScale}>
         <span className={styles.legendTop}>≥ {PM25_BANDS[PM25_BANDS.length - 1].upper}</span>
@@ -135,7 +135,7 @@ export default function HistoryPage() {
           <span className={styles.swatch} style={{ background: pm25BandGradient(item, 'to top') }} /><span className={styles.legendTick}>{item.lower}</span>
         </div>)}
       </div>
-      <span className={styles.legendNote}>分段刻度</span>
+      <span className={styles.legendNote}>每 2 µg/m³ 一階</span>
     </aside>
     </section>
   </div>{reportOpen && <TrainingReport onClose={closeReport} />}</div></AuthGuard>;

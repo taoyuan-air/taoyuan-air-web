@@ -20,6 +20,18 @@ def weather_complete_counts(frame, columns):
     return frame[columns].notna().all(axis=1).groupby(frame['station_id']).sum()
 
 
+def selected_hourly_payloads(directory, station_ids):
+    """Allow shared raw archives; consume and verify only the model's stations."""
+    from taoyuan_ml.models.artifacts import sha256
+    for path in sorted(directory.glob('aqx_p_*.json')):
+        payload = json.loads(path.read_text(encoding='utf-8'))
+        if payload['station_id'] not in station_ids:
+            continue
+        if sha256(path) != path.with_suffix('.sha256').read_text(encoding='ascii').strip():
+            raise ValueError('Raw hourly checksum mismatch.')
+        yield path, payload
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--parent-run',required=True)
@@ -53,12 +65,11 @@ def main():
     base=pd.read_parquet(base_path)
     target_2026=base[base.monitor_date>='2026-01-01'].copy()
     meta=json.loads((ROOT/'ml/configs/regional_stations.json').read_text(encoding='utf-8'))
-    stations={s['station_id']:s for s in meta['stations']}
+    # Follow the model's training selection, even if the default list later changes.
+    stations={s['station_id']:s for s in parent_metadata['regional_study']['neighbor_stations']}
     to_wgs=Transformer.from_crs(meta['coordinate_crs'],4326,always_xy=True)
     rows=[];sources=[];coverage=[]
-    for path in sorted(args.hourly_data.glob('aqx_p_*.json')):
-        payload=json.loads(path.read_text(encoding='utf-8'))
-        if sha256(path)!=path.with_suffix('.sha256').read_text().strip(): raise ValueError('Raw hourly checksum mismatch.')
+    for path, payload in selected_hourly_payloads(args.hourly_data, stations):
         sid=payload['station_id']; station=stations[sid]
         lon,lat=to_wgs.transform(station['longitude'],station['latitude'])
         accepted=0

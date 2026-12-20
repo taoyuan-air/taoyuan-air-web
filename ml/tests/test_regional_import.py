@@ -148,6 +148,22 @@ def test_extension_counts_weather_complete_rows_with_arbitrary_index():
     assert extension.weather_complete_counts(frame, ['temperature', 'humidity']).to_dict() == {'a': 1, 'b': 0}
 
 
+def test_extension_ignores_excluded_station_in_shared_raw_directory(tmp_path):
+    import hashlib
+    import json
+    extension = module('extend_regional_inference')
+    selected = tmp_path/'aqx_p_210.json'
+    selected.write_text(json.dumps({'station_id': '22', 'records': []}), encoding='utf-8')
+    selected.with_suffix('.sha256').write_text(hashlib.sha256(selected.read_bytes()).hexdigest())
+    # Old seven-station downloads remain usable without requiring excluded files.
+    (tmp_path/'aqx_p_211.json').write_text(json.dumps({'station_id': '23', 'records': []}), encoding='utf-8')
+    result = list(extension.selected_hourly_payloads(tmp_path, {'22'}))
+    assert [payload['station_id'] for _, payload in result] == ['22']
+    selected.write_text(json.dumps({'station_id': '22', 'records': [1]}), encoding='utf-8')
+    with pytest.raises(ValueError, match='checksum mismatch'):
+        list(extension.selected_hourly_payloads(tmp_path, {'22'}))
+
+
 @pytest.mark.parametrize('invalid', [float('nan'), float('inf'), float('-inf')])
 def test_regional_evaluation_rejects_invalid_predictions_before_clipping(invalid):
     from taoyuan_ml.evaluation.metrics import nonnegative_predictions

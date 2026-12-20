@@ -11,6 +11,45 @@ def nonnegative_predictions(values) -> np.ndarray:
         raise ValueError('Model returned non-finite predictions.')
     return predictions.clip(min=0)
 
+
+def percentage_metrics(y_true, y_pred) -> dict:
+    """MAPE in percent on nonzero actuals; zero actuals are explicitly excluded."""
+    actual = np.asarray(y_true, dtype=float)
+    predicted = np.asarray(y_pred, dtype=float)
+    if actual.shape != predicted.shape or actual.ndim != 1:
+        raise ValueError('MAPE requires matching one-dimensional arrays.')
+    if not np.isfinite(actual).all() or not np.isfinite(predicted).all():
+        raise ValueError('MAPE requires finite actuals and predictions.')
+    if (actual < 0).any():
+        raise ValueError('PM2.5 concentrations must be nonnegative.')
+    valid = actual != 0
+    count = int(valid.sum())
+    mape = float(np.mean(np.abs(predicted[valid] - actual[valid]) / np.abs(actual[valid])) * 100) if count else None
+    return {'mape': mape, 'mape_n': count, 'mape_excluded_zero': int((actual == 0).sum())}
+
+def concentration_metrics(y_true, y_pred) -> list[dict]:
+    """Diagnostic groups use raw actual PM2.5, with lower-inclusive boundaries."""
+    actual = np.asarray(y_true, dtype=float)
+    predicted = np.asarray(y_pred, dtype=float)
+    percentage_metrics(actual, predicted)  # Validate pairing and finite values first.
+    bounds = (0, 5, 10, 15, 25, 35)
+    rows = []
+    for index, lower in enumerate(bounds):
+        upper = bounds[index + 1] if index + 1 < len(bounds) else None
+        selected = actual >= lower
+        if upper is not None:
+            selected &= actual < upper
+        count = int(selected.sum())
+        rows.append({
+            'lower': lower, 'upper': upper,
+            'range': f'{lower}–<{upper}' if upper is not None else f'≥{lower}',
+            'n': count,
+            'mae': float(np.mean(np.abs(predicted[selected] - actual[selected]))) if count else None,
+            **percentage_metrics(actual[selected], predicted[selected]),
+        })
+    return rows
+
+
 def evaluate(model: XGBRegressor, X: pd.DataFrame, y: pd.Series, label: str) -> dict:
     pred = model.predict(X)
     mae = mean_absolute_error(y, pred)
@@ -31,4 +70,5 @@ def _metrics(y_true: np.ndarray, y_pred: np.ndarray, threshold: float) -> dict:
         recall = np.nan
     else:
         recall = float((y_pred[high_true] >= threshold).mean())
-    return {'mae': mae, 'rmse': rmse, 'bias': bias, 'r2': r2, 'high_recall': recall}
+    return {'mae': mae, 'rmse': rmse, 'bias': bias, 'r2': r2, 'high_recall': recall,
+            **percentage_metrics(y_true, y_pred)}

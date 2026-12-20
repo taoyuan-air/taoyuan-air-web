@@ -46,7 +46,59 @@ def test_report_uses_parent_training_and_only_public_fields(artifacts):
     assert result['inference_extension'] is True
     assert [version['station_count'] for version in result['study']['versions']] == [2, 3]
     assert result['study']['metrics'][0]['n'] == 25
+    assert result['study']['metrics'][0]['mape'] is None
+    assert result['study']['metrics'][0]['mape_n'] is None
     assert result['study']['uncertainty'] == []
+    assert result['study']['concentration_metrics'] == []
+    assert 'hidden' not in json.dumps(result)
+
+
+def test_report_exposes_percentage_units_and_zero_counts(artifacts):
+    import csv
+    path = artifacts/'exports/ml/experiment-v1/paired_metrics.csv'
+    with path.open(encoding='utf-8', newline='') as file:
+        rows = list(csv.DictReader(file))
+    for row in rows:
+        row.update(mape='23.45', mape_n=str(int(row['n']) - 1), mape_excluded_zero='1')
+    # All-zero actuals legitimately have an undefined MAPE and zero valid count.
+    rows[-1].update(mape='', mape_n='0', mape_excluded_zero=rows[-1]['n'])
+    with path.open('w', encoding='utf-8', newline='') as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    result = training_report(artifacts, 'deployment-v2')['study']['metrics']
+    assert result[0]['mape'] == 23.45
+    assert result[0]['mape_n'] == 24
+    assert result[0]['mape_excluded_zero'] == 1
+    assert result[-1]['mape'] is None
+    assert result[-1]['mape_n'] == 0
+
+
+def test_report_reads_concentration_groups_and_empty_metrics(artifacts):
+    path = artifacts/'exports/ml/experiment-v1/concentration_metrics.csv'
+    path.write_text('task,model,lower,upper,range,n,mae,mape,mape_n,mape_excluded_zero\n'
+                    'temporal,regional,0,5,0-<5,3,2,110,2,1\n'
+                    'temporal,regional,35,,>=35,0,,,0,0\n', encoding='utf-8')
+    rows = training_report(artifacts, 'deployment-v2')['study']['concentration_metrics']
+    assert rows[0]['mae'] == 2. and rows[0]['mape'] == 110.
+    assert rows[0]['n'] == 3 and rows[0]['mape_n'] == 2 and rows[0]['mape_excluded_zero'] == 1
+    assert rows[1]['upper'] is None and rows[1]['mae'] is None and rows[1]['mape'] is None
+    assert rows[1]['mape_n'] == 0
+
+
+def test_report_reads_optional_sparse_results(artifacts):
+    path = artifacts/'exports/ml/experiment-v1/sparse_metrics.json'
+    score = {'n': 1, 'station_count': 1, 'baseline': {'mae': 2, 'rmse': 2, 'hidden': 'secret'},
+             'regional': {'mae': 1, 'rmse': 1}, 'interval': [-1, -1], 'hidden': 'secret'}
+    station = {'station_id': 'a', 'station_name': 'A', 'baseline_distance_km': 5,
+               'baseline_nearest': 'B', 'regional_distance_km': 2, 'regional_nearest': 'N',
+               'neighbor_nearest': True, 'metrics': score, 'hidden': 'secret'}
+    payload = {'median_km': 5, 'stations': [station], 'groups': [{'group': 'sparse', 'metrics': score,
+               'hidden': 'secret'}], 'bootstrap_repeats': 3000, 'hidden': 'secret'}
+    path.write_text(json.dumps(payload), encoding='utf-8')
+    result = training_report(artifacts, 'deployment-v2')['study']['sparse_metrics']
+    assert result['stations'][0]['metrics']['interval'] == [-1, -1]
+    assert result['groups'][0]['metrics']['baseline']['mae'] == 2
     assert 'hidden' not in json.dumps(result)
 
 

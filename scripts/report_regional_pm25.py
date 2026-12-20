@@ -40,7 +40,7 @@ def main():
     from taoyuan_ml.features.definitions import feature_columns, FEATURE_VERSION
     from taoyuan_ml.features.neighbors import find_nearest_stations
     from taoyuan_ml.evaluation.point_features import _build_station_features
-    from taoyuan_ml.evaluation.metrics import _metrics, nonnegative_predictions
+    from taoyuan_ml.evaluation.metrics import _metrics, nonnegative_predictions, concentration_metrics
 
     settings.validate_id(args.study_id)
     out = settings.DATA_ROOT/'exports/ml'/args.study_id
@@ -96,11 +96,13 @@ def main():
         raise ValueError('No paired spatial diagnostic cases.')
     spatial.to_csv(out/'paired_spatial_predictions.csv',index=False)
 
-    summary, station_metrics, uncertainty = [], [], []
+    summary, station_metrics, uncertainty, grouped = [], [], [], []
     for task, frame in [('temporal',temporal),('spatial',spatial)]:
         for name in models:
             summary.append({'task':task,'model':name,'n':len(frame),
                 'high_cases':int((frame.pm25>=35).sum()), **_metrics(frame.pm25.to_numpy(),frame[name].to_numpy(),35.)})
+            grouped.extend({'task': task, 'model': name, **row} for row in
+                           concentration_metrics(frame.pm25.to_numpy(), frame[name].to_numpy()))
         for sid, group in frame.groupby('station_id'):
             for name in models:
                 station_metrics.append({'task':task,'station_id':sid,'model':name,'n':len(group),
@@ -117,9 +119,13 @@ def main():
     summary = pd.DataFrame(summary)
     station_metrics = pd.DataFrame(station_metrics)
     summary.to_csv(out/'paired_metrics.csv',index=False)
+    grouped = pd.DataFrame(grouped)
+    grouped.to_csv(out/'concentration_metrics.csv', index=False)
     summary[summary.task=='spatial'].to_csv(out/'paired_spatial_metrics.csv',index=False)
     station_metrics.to_csv(out/'paired_station_metrics.csv',index=False)
     pd.DataFrame(uncertainty).to_csv(out/'uncertainty.csv',index=False)
+    from sparse_regional_pm25 import generate as generate_sparse_metrics
+    generate_sparse_metrics(settings.DATA_ROOT, args.study_id)
     names = baseline.groupby('station_id').station_name.first().to_dict()
     meta = {}
     for name, frame in frames.items():
@@ -152,7 +158,10 @@ def main():
         ax.scatter(group.longitude,group.latitude,c=color,s=45,label=label,zorder=3)
         for sid,row in group.iterrows():
             ax.annotate(new_names[sid],(row.longitude,row.latitude),xytext=(4,4),textcoords='offset points',fontsize=8)
-    ax.set(xlabel='經度',ylabel='緯度',title='原桃園 10 站 + 新北／新竹 7 個鄰近站')
+    target_count = len(study['target_station_ids'])
+    neighbor_count = len(study['neighbor_stations'])
+    neighbor_names = '、'.join(station['station_name'] for station in study['neighbor_stations'])
+    ax.set(xlabel='經度',ylabel='緯度',title=f'原桃園 {target_count} 站 + 新北／新竹 {neighbor_count} 個鄰近站')
     ax.set_aspect(1/np.cos(np.deg2rad(25)))
     ax.legend(loc='lower left');fig.tight_layout();fig.savefig(figures/'station_coverage.png',dpi=160);plt.close(fig)
 
@@ -160,24 +169,38 @@ def main():
     for task,ax in zip(['temporal','spatial'],axes):
         table=station_metrics[station_metrics.task==task].pivot(index='station_id',columns='model',values='mae')
         table.index=[names[x] for x in table.index]
-        table=table.rename(columns={'baseline':'原桃園 10 站','regional':'加入鄰近站'})
+        table=table.rename(columns={'baseline':f'原桃園 {target_count} 站','regional':'加入鄰近站'})
         table.plot.barh(ax=ax,color=['#a2a2a2','#287849'])
         ax.set(xlabel='MAE (µg/m³)',ylabel='',title='測站時間測試' if task=='temporal' else '地圖空間診斷')
         ax.grid(axis='x',alpha=.15)
     fig.tight_layout();fig.savefig(figures/'station_errors.png',dpi=160);plt.close(fig)
 
     def metric_table(task):
-        lines=['| 模型 | MAE | RMSE | R² | 樣本數 |','|---|---:|---:|---:|---:|']
+        lines=['| 模型 | MAE | RMSE | MAPE (%) | R² | 樣本數 | MAPE 有效／排除零值 |','|---|---:|---:|---:|---:|---:|---:|']
         for row in summary[summary.task==task].itertuples():
-            lines.append(f'| {"原桃園 10 站" if row.model=="baseline" else "桃園 + 鄰近 7 站"} | {row.mae:.4f} | {row.rmse:.4f} | {row.r2:.4f} | {row.n:,} |')
+            label = f'原桃園 {target_count} 站' if row.model == 'baseline' else f'桃園 + 鄰近 {neighbor_count} 站'
+            mape = f'{row.mape:.2f}' if pd.notna(row.mape) else '—'
+            lines.append(f'| {label} | {row.mae:.4f} | {row.rmse:.4f} | {mape} | {row.r2:.4f} | {row.n:,} | {row.mape_n:,}／{row.mape_excluded_zero:,} |')
         return lines
+    def grouped_table(task):
+        lines = ['### 按實測濃度分組', '',
+                 '| 實測 PM2.5 (µg/m³) | 模型站數 | 樣本數 | MAE (µg/m³) | MAPE (%) | MAPE 有效／排除零值 |',
+                 '|---|---:|---:|---:|---:|---:|']
+        for row in grouped[grouped.task == task].itertuples():
+            station_count = target_count if row.model == 'baseline' else target_count + neighbor_count
+            mae = f'{row.mae:.3f}' if pd.notna(row.mae) else '—'
+            mape = f'{row.mape:.2f}' if pd.notna(row.mape) else '—'
+            lines.append(f'| {row.range} | {station_count} | {row.n:,} | {mae} | {mape} | {row.mape_n:,}／{row.mape_excluded_zero:,} |')
+        lines.extend(['', '分組依原始實測濃度，左含右不含，非 AQI 分級；空組不填 0。高濃度樣本少，分組結果需連同樣本數解讀。', ''])
+        return lines
+
     temporal_rows=summary[summary.task=='temporal'].set_index('model')
     spatial_metrics=summary[summary.task=='spatial'].set_index('model')
     huaya=station_metrics[(station_metrics.task=='spatial') & (station_metrics.station_id=='0604816I0005')].set_index('model')
     huaya_note = ('- 華亞站空間診斷：' + mae_change(huaya.loc['baseline','mae'], huaya.loc['regional','mae']) if len(huaya)==2 else '')
     lines=['# 新北／新竹鄰近測站擴充實驗','',
         f'- Study：`{args.study_id}`。本報告不修改網站使用版本；部署狀態請以後端設定為準。',
-        '- 新增林口、新莊、土城、板橋、湖口、竹東、新竹，合計 17 個 PM2.5 測站。',
+        f'- 新增{neighbor_names}，合計 {target_count + neighbor_count} 個 PM2.5 測站。',
         f'- {len(study["sources"])} 份官方年度區域壓縮檔；只讀取指定鄰站的逐時 PM2.5，不將無效標記、負數或缺值填成 0。',
         '- 擴充資料存於新的 ML Parquet 與 manifest，沒有改寫網站 PostgreSQL 資料表。',
         '- 新北／新竹站座標依官方 AQX_P_07，目前座標轉換至 WGS84；未重建歷年遷站紀錄，這是實驗限制。','',
@@ -188,12 +211,13 @@ def main():
         '- 保留原桃園站氣象數值；新增站沿用同一個最近 CWA 氣象站配對方法。本輪沒有同時更換氣象來源或超參數。',
         '- 鄰站特徵仍為最近 2 站的 1／24 小時 lag；地圖推估的 IDW 特徵可使用所有可用站。',
         '- 所有比較只在桃園測站、相同 station/hour 的交集計算，避免外縣市樣本或樣本缺漏讓平均分數失真。',
+        '- MAPE (%) = mean(|預測 − 實測| / 實測) × 100，僅計算實測濃度 > 0 的共同樣本；實測為 0 的樣本只從 MAPE 排除，仍保留於其他指標。未用 epsilon 或任意低濃度門檻替代分母；低濃度可能放大百分比誤差，全部實測為 0 時 MAPE 無法計算。',
         f'- 樣本數：baseline `{counts["baseline"]}`；regional `{counts["regional"]}`。差異與剔除缺值後覆蓋率一併保留。','',
-        '## 測站時間測試','',*metric_table('temporal'),' ',
+        '## 測站時間測試','',*metric_table('temporal'),'',*grouped_table('temporal'),' ',
         '## 地圖空間診斷','',
         f'- 固定種子，每個桃園站抽取最多 {args.spatial_hours} 個獨立測試期時刻。移除目標站所有歷史／當下特徵輸入，再由其餘站估計該點。',
         '- 這裡沿用已訓練模型，沒有逐站重新訓練；不能視為完整未見測站泛化測試。它檢查歷史地圖空間補值用途。','',
-        *metric_table('spatial'),' ',
+        *metric_table('spatial'),'',*grouped_table('spatial'),' ',
         '![各站誤差](figures/station_errors.png)','',
         '## 結果與限制','',
         '- 空間診斷：' + mae_change(spatial_metrics.loc['baseline','mae'], spatial_metrics.loc['regional','mae']),

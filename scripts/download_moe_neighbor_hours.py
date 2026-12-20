@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import requests
 
-STATIONS = {'197':'9','195':'7','193':'5','194':'6','210':'22','211':'23','212':'24'}
+STATIONS = {'197':'9','195':'7','193':'5','194':'6','210':'22','212':'24'}
 
 
 def exclusive_end(value):
