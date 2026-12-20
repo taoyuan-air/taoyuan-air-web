@@ -6,9 +6,33 @@
 .popup :global(.leaflet-popup-close-button) { top: 5px; right: 5px; color: #a3a3a3; }
 .card { padding: 18px 20px 14px; color: #303030; font-family: 'Noto Sans TC', system-ui, sans-serif; }
 .heading { display: flex; align-items: center; gap: 7px; padding-right: 12px; font-size: 12px; font-weight: 650; }
+.heading sub { font-size: 70%; vertical-align: baseline; line-height: 0; }
 .dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #0000000d; }
 .badge { margin-left: auto; color: #96968f; font-size: 10px; font-weight: 400; white-space: nowrap; }
 .reading { display: flex; align-items: baseline; gap: 7px; margin: 9px 0 13px; }
 .value { font-size: 34px; line-height: 1.15; font-weight: 650; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
 .unit { font-size: 12px; color: #92928b; }
 .timestamp { display: block; padding-top: 10px; border-top: 1px solid #f0f0ed; color: #92928b; font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.popup :global(.mapboxgl-popup-content) { padding: 0; border-radius: 14px; background: #fff; box-shadow: 0 5px 24px #00000020; }
+.popup :global(.mapboxgl-popup-close-button) { top: 5px; right: 7px; color: #a3a3a3; font-size: 19px; }
+.hoverPopup { pointer-events: none; }
+.mapError { display: grid; place-items: center; width: 100%; height: 100%; color: #55554f; }
+.map :global(.mapboxgl-ctrl-logo) { visibility: hidden; }
+.map :global(.mapboxgl-ctrl-bottom-right) { right: 8px; bottom: 8px; }
+.map :global(.mapboxgl-ctrl-attrib.mapboxgl-compact) { transform-origin: bottom right; transform: scale(.72); opacity: .46; transition: opacity .16s ease; }
+.map :global(.mapboxgl-ctrl-attrib.mapboxgl-compact:hover),
+.map :global(.mapboxgl-ctrl-attrib.mapboxgl-compact:focus-within) { opacity: 1; }
+.stationMarker { position: absolute; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.stationMarker:focus-visible { outline: 2px solid #2d4939; outline-offset: 2px; border-radius: 50%; }
+.stationPin { display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid #f8faf6; border-radius: 50% 50% 50% 4px; background: #4f785e; box-shadow: 0 2px 6px rgba(35,55,40,.3); transform: rotate(-45deg); }
+.stationPin span { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.stationLabel { position: absolute; bottom: 30px; padding: 4px 10px; border: 1px solid rgba(106,141,115,.45); border-radius: 999px; background: rgba(250,252,248,.97); box-shadow: 0 2px 7px rgba(35,55,40,.2); color: #2d4939; font-size: 12px; font-weight: 700; line-height: 1.3; white-space: nowrap; pointer-events: none; }
+.stationLabel::after { content: ''; position: absolute; top: 100%; left: 50%; width: 2px; height: 7px; transform: translateX(-50%); background: #567a60; }
+.neighborStation .stationPin { background: #9caf9f; box-shadow: 0 2px 6px rgba(35,55,40,.2); }
+.neighborStation .stationLabel { color: #718577; border-color: rgba(156,175,159,.45); background: rgba(250,252,248,.94); }
+.neighborStation .stationLabel::after { background: #a1b2a4; }
+.stationCard { color: #303030; font-size: 12px; line-height: 1.6; }
+.stationCard strong { font-size: 13px; }
+.stationCard div { color: #737373; }
+.stationPopup :global(.mapboxgl-popup-content) { padding: 14px 42px 14px 14px; border-radius: 8px; }
+.stationPopup :global(.mapboxgl-popup-close-button) { top: 7px; right: 7px; width: 28px; height: 28px; border-radius: 6px; color: #737373; font-size: 23px; line-height: 1; }

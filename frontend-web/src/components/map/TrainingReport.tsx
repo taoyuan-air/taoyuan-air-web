@@ -244,7 +244,7 @@ export default function TrainingReport({ onClose }: { onClose: () => void }) {
       {report && <>
         <section className={styles.section}>
           <h3>目前展示版本</h3><code className={styles.runId}>{report.active_run_id}</code>
-          <p>歷史 PM2.5 空間推估 · XGBoost · 3 km × 3 km 網格</p>
+          <p>歷史 PM<sub>2.5</sub> 空間推估 · XGBoost · 3 km × 3 km 網格</p>
           {report.inference_extension && <p className={styles.note}>目前版本延長了推估資料期間，沿用既有訓練權重，未以新增觀測重新訓練。以下分數屬於原獨立測試期間。</p>}
           {report.training_run_id !== report.active_run_id && <p className={styles.note}>訓練版本 <code>{report.training_run_id}</code></p>}
         </section>
