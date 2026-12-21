@@ -364,6 +364,8 @@ type TrendPoint = { t: string; pm25?: number | null };
 function TrendBars({ district }: { district: string }) {
   const BAR_W = 12;
   const BAR_GAP = 8;
+  const NOW_BAR_W = 16;    
+  const NOW_GAP_LEFT = 10; 
   const MAX_H = 100;
   const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -377,38 +379,63 @@ function TrendBars({ district }: { district: string }) {
     [district],
   );
 
+  // EPA 找不到時，查 TYDEP 測站（僅龜山區→華亞科技園區、蘆竹區→新興國小）
+  const tydepStationName = useMemo(
+    () => sitename ? null : (Object.entries(TYDEP_STATION_TO_DISTRICT).find(([, d]) => d === district)?.[0] ?? null),
+    [district, sitename],
+  );
+
   const [trendPoints, setTrendPoints] = React.useState<TrendPoint[]>([]);
   const [trendLoading, setTrendLoading] = React.useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   React.useEffect(() => {
-    if (!sitename) {
-      setTrendPoints([]);
-      return;
+    // EPA 測站 api
+    if (sitename) {
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      setTrendLoading(true);
+      fetch(`${API_BASE}/moe/history?station=${encodeURIComponent(sitename)}&hours=25`, {
+        credentials: 'include',
+        signal: ctrl.signal,
+      })
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        .then((json: { past: TrendPoint[] }) => setTrendPoints(json.past ?? []))
+        .catch(err => { if (err.name !== 'AbortError') setTrendPoints([]); })
+        .finally(() => setTrendLoading(false));
+      return () => ctrl.abort();
     }
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    setTrendLoading(true);
-    fetch(`${API_BASE}/moe/history?station=${encodeURIComponent(sitename)}&hours=25`, {
-      credentials: 'include',
-      signal: ctrl.signal,
-    })
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then((json: { past: TrendPoint[] }) => setTrendPoints(json.past ?? []))
-      .catch(err => { if (err.name !== 'AbortError') setTrendPoints([]); })
-      .finally(() => setTrendLoading(false));
-    return () => ctrl.abort();
-  }, [sitename]);
+
+    // TYDEP 測站 api
+    if (tydepStationName) {
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      setTrendLoading(true);
+      fetch(
+        `${API_BASE}/explorer/timeseries?source=${encodeURIComponent('桃園市環保局')}&station=${encodeURIComponent(tydepStationName)}`,
+        { credentials: 'include', signal: ctrl.signal },
+      )
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        .then((json: { past: TrendPoint[] }) => setTrendPoints(json.past ?? []))
+        .catch(err => { if (err.name !== 'AbortError') setTrendPoints([]); })
+        .finally(() => setTrendLoading(false));
+      return () => ctrl.abort();
+    }
+
+    // 兩者皆無
+    setTrendPoints([]);
+  }, [sitename, tydepStationName]);
 
   React.useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const check = () => setIsOverflow(el.scrollWidth > el.clientWidth);
-    check();
+    const raf = requestAnimationFrame(check);
     const ro = new ResizeObserver(check);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   }, [trendPoints]);
 
   // 建立過去 24h + 現在的時間槽，不含未來
@@ -436,8 +463,8 @@ function TrendBars({ district }: { district: string }) {
     return map;
   }, [trendPoints]);
 
-  const totalWidth = slots.length * (BAR_W + BAR_GAP) - BAR_GAP;
-  const nowOffset = 24 * (BAR_W + BAR_GAP) + BAR_W / 2;
+  const totalWidth = slots.length * (BAR_W + BAR_GAP) - BAR_GAP + (NOW_BAR_W - BAR_W) + NOW_GAP_LEFT;
+  const nowOffset = 24 * (BAR_W + BAR_GAP) + NOW_GAP_LEFT + NOW_BAR_W / 2;
 
   const dateLabel = (index: number) => {
     if (index === 0) return null;
@@ -448,7 +475,7 @@ function TrendBars({ district }: { district: string }) {
   };
 
   // 無測站行政區
-  if (!sitename) {
+  if (!sitename && !tydepStationName) {
     return (
       <>
         <div className="trend-heading">
@@ -463,6 +490,8 @@ function TrendBars({ district }: { district: string }) {
       </>
     );
   }
+
+  const displayStationName = sitename ?? tydepStationName ?? '';
 
   const activeSlot = tooltip !== null ? slots[tooltip.index] : null;
   const activeDateKey = activeSlot
@@ -480,7 +509,7 @@ function TrendBars({ district }: { district: string }) {
               <span>
                 PM<sub style={{ fontSize: '0.75em', lineHeight: 0 }}>2.5</sub> 趨勢
               </span>
-              <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa' }}>{sitename}站</span>
+              <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa' }}>{displayStationName}站</span>
             </div>
           </div>
           
@@ -520,11 +549,15 @@ function TrendBars({ district }: { district: string }) {
                 const color = pm25 != null ? getPM25Color(pm25) : '#D9D9D9';
                 const label = dateLabel(index);
                 const isActive = tooltip?.index === index;
+                const barW = slot.isNow ? NOW_BAR_W : BAR_W;
                 return (
                   <div
                     key={index}
                     className="trend-bar-wrap"
-                    style={{ width: BAR_W }}
+                    style={{
+                      width: slot.isNow ? NOW_BAR_W + NOW_GAP_LEFT : BAR_W,
+                      paddingLeft: slot.isNow ? NOW_GAP_LEFT : 0,
+                    }}
                     onMouseEnter={e => {
                       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                       setTooltip({ index, x: rect.left + rect.width / 2, y: rect.top });
@@ -532,10 +565,10 @@ function TrendBars({ district }: { district: string }) {
                   >
                     {label && <span className="trend-day-line" />}
                     <span
-                      className="trend-bar"
+                      className={`trend-bar${slot.isNow ? ' trend-bar-now' : ''}`}
                       style={{
                         height: Math.max(pm25 != null ? 4 : 2, ratio * MAX_H),
-                        width: BAR_W,
+                        width: barW,
                         backgroundColor: color,
                         opacity: pm25 != null ? 1 : 0.35,
                         borderColor: slot.isNow ? '#93C5FD' : isActive ? 'rgba(255,255,255,0.7)' : 'transparent',
@@ -548,20 +581,25 @@ function TrendBars({ district }: { district: string }) {
             </div>
 
             <div className="trend-hour-row">
-              {slots.map((slot, index) => (
-                <span
-                  key={index}
-                  className={`trend-hour${slot.isNow ? ' now' : ''}`}
-                  style={{ left: index * (BAR_W + BAR_GAP) - 5 }}
-                >
-                  {String(slot.hour).padStart(2, '0')}
-                </span>
-              ))}
+              {slots.map((slot, index) => {
+                const left = slot.isNow
+                  ? nowOffset - 10
+                  : index * (BAR_W + BAR_GAP) - 5;
+                return (
+                  <span
+                    key={index}
+                    className={`trend-hour${slot.isNow ? ' now' : ''}`}
+                    style={{ left }}
+                  >
+                    {String(slot.hour).padStart(2, '0')}
+                  </span>
+                );
+              })}
             </div>
 
             <div className="trend-footer">
               <span>過去 24h</span>
-              <strong style={{ left: nowOffset - 14 }}>NOW</strong>
+              <span className="trend-now-pill" style={{ left: nowOffset }}>NOW</span>
             </div>
           </div>
         </div>
@@ -1321,11 +1359,13 @@ function DashboardStyles() {
         width: 100%;
         max-width: 100%;
         min-width: 0;
-        flex: 1 1 auto;
+        flex: 0 0 auto;
+        height: auto;
+        min-height: max-content;
         display: flex;
-        align-items: center;
+        align-items: stretch;
         overflow-x: auto;
-        overflow-y: hidden;
+        overflow-y: visible;
         padding: 0 0 8px 0;
         overscroll-behavior-inline: contain;
         -webkit-overflow-scrolling: touch;
@@ -1499,6 +1539,20 @@ function DashboardStyles() {
         color: ${C.primary};
         font-size: 11px;
         font-weight: 900;
+      }
+
+      .trend-now-pill {
+        position: absolute;
+        top: -1px;
+        transform: translateX(-50%);
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: ${C.primary};
+        color: #fff;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.6px;
+        white-space: nowrap;
       }
 
       @media (max-width: 1280px) {
