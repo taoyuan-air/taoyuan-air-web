@@ -14,6 +14,7 @@ import {
 } from '@shared/api/cwa';
 import {
   EPA_STATION_TO_DISTRICT,
+  TYDEP_STATION_TO_DISTRICT,
   findNearestDistrict,
 } from '@shared/constants/districts';
 import { AQI_LEVELS, POLLUTANT_BREAKPOINTS } from '@shared/constants/airHealth';
@@ -27,6 +28,30 @@ const fetchMoeStations = (): Promise<MoeStationData[]> =>
   fetch(`${API_BASE}/moe`)
     .then(r => r.json())
     .then(response => response.data);
+
+// TYDEP 空品卡（帶推算後的 aqi）
+interface TydepAirCard {
+  id: string;
+  station: string;
+  region: string;
+  source: string;
+  time: string;
+  aqi: number | null;
+  pm25: number | null;
+  pm10: number | null;
+  o3: number | null;
+  no2: number | null;
+  so2: number | null;
+  co: number | null;
+}
+interface TydepLatestResponse {
+  airData: TydepAirCard[];
+  latestAt?: string | null;
+}
+
+const fetchTydepLatest = (): Promise<TydepLatestResponse> =>
+  fetch(`${API_BASE}/explorer/tydep/latest?hours=48`, { credentials: 'include' })
+    .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
 
 const C = {
   ..._C,
@@ -1031,6 +1056,18 @@ function DashboardStyles() {
         text-align: center;
       }
 
+      .aqi-data-source {
+        margin-top: 6px;
+        color: ${C.primary};
+        font-size: 11px;
+        font-weight: 700;
+        text-align: center;
+        background: ${C.primaryAlpha};
+        border: 1px solid ${C.primaryBorder};
+        border-radius: 999px;
+        padding: 3px 10px;
+      }
+
       .pollut-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
@@ -1354,7 +1391,7 @@ function DashboardStyles() {
         width: 1.5px;
         height: 100px;
         transform: translateX(-50%);
-        background: ${C.primary};
+        background: ${C.primary}80;
         z-index: 0;
       }
 
@@ -1761,6 +1798,8 @@ export default function DashboardPage() {
   const currentTime = useCurrentTime();
   const [allStations, setAllStations] = useState<MoeStationData[]>([]);
   const [moeLoading, setMoeLoading] = useState(true);
+  const [tydepAirCards, setTydepAirCards] = useState<TydepAirCard[]>([]);
+  const [tydepLatestAt, setTydepLatestAt] = useState<string | null>(null);
   const [currentWeather, setCurrentWeather] = useState<CurrentWeatherData | null>(null);
   const [forecast, setForecast] = useState<ForecastDay[] | null>(null);
   const [past1hrRain, setPast1hrRain] = useState<string | null>(null);
@@ -1791,6 +1830,19 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    fetchTydepLatest()
+      .then((data) => {
+        setTydepAirCards(data.airData ?? []);
+        // 只有超過 2 小時未更新才記錄，提示用（正常時不顯示）
+        const latest = data.latestAt
+          ? new Date(`${data.latestAt.replace(' ', 'T')}:00+08:00`).getTime()
+          : NaN;
+        setTydepLatestAt(!isNaN(latest) && Date.now() - latest > 2 * 3600_000 ? data.latestAt ?? null : null);
+      })
+      .catch(() => setTydepAirCards([]));
+  }, []);
+
+  useEffect(() => {
     setWeatherLoading(true);
     setWeatherError(false);
     fetch(`${API_BASE}/cwa?district=${encodeURIComponent(district)}`)
@@ -1806,26 +1858,59 @@ export default function DashboardPage() {
   }, [district]);
 
   const remoteMetrics = useMemo(() => {
-    if (!allStations.length) return null;
-
-    const sitename = Object.entries(EPA_STATION_TO_DISTRICT)
+    // 1. 優先用環境部 EPA 測站（有官方 AQI）
+    const epaSitename = Object.entries(EPA_STATION_TO_DISTRICT)
       .find(([, d]) => d === district)?.[0];
-    if (!sitename) return null;
+    if (epaSitename) {
+      const station = allStations.find((s) => s.sitename === epaSitename);
+      if (station) {
+        // datacreationdate 格式：'YYYY-MM-DD HH:mm:ss' 或 'YYYY/MM/DD HH:mm:ss'
+        let dataTime: string | null = null;
+        if (station.datacreationdate) {
+          const d = new Date(station.datacreationdate.replace(' ', 'T').replace(/\//g, '-') + '+08:00');
+          if (!isNaN(d.getTime())) {
+            const pad = (n: number) => String(n).padStart(2, '0');
+            dataTime = `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+          }
+        }
+        return {
+          district,
+          source: 'epa' as const,
+          dataTime,
+          aqi:  station.aqi,
+          pm25: station.pm25,
+          pm10: station.pm10,
+          o3:   station.o3,
+          no2:  station.no2,
+          so2:  station.so2,
+          co:   station.co,
+        };
+      }
+    }
 
-    const station = allStations.find((s) => s.sitename === sitename);
-    if (!station) return null;
+    // 2. Fallback：TYDEP 測站（龜山區→華亞、蘆竹區→新興國小；AQI 由後端推算）
+    const tydepSitename = Object.entries(TYDEP_STATION_TO_DISTRICT)
+      .find(([, d]) => d === district)?.[0];
+    if (tydepSitename) {
+      const card = tydepAirCards.find((c) => c.station === tydepSitename);
+      if (card) {
+        return {
+          district,
+          source: 'tydep' as const,
+          dataTime: card.time,
+          aqi:  card.aqi,
+          pm25: card.pm25,
+          pm10: card.pm10,
+          o3:   card.o3,
+          no2:  card.no2,
+          so2:  card.so2,
+          co:   card.co,
+        };
+      }
+    }
 
-    return {
-      district,
-      aqi:  station.aqi,
-      pm25: station.pm25,
-      pm10: station.pm10,
-      o3:   station.o3,
-      no2:  station.no2,
-      so2:  station.so2,
-      co:   station.co,
-    };
-  }, [district, allStations]);
+    return null;
+  }, [district, allStations, tydepAirCards]);
 
   const live = remoteMetrics?.district === district ? remoteMetrics : null;
   const aqi  = live?.aqi  ?? null;
@@ -1835,6 +1920,8 @@ export default function DashboardPage() {
   const so2  = live?.so2  ?? null;
   const co   = live?.co   ?? null;
   const pm10 = live?.pm10 ?? null;
+  const liveSource = live?.source ?? null;    // 'epa' | 'tydep' | null
+  const liveDataTime = live?.dataTime ?? null; // 資料時間（僅 TYDEP fallback 時非 null）
   const activity = aqi !== null ? getActivityInfo(aqi) : null;
   const ActivityIcon = activity?.icon ?? null;
 
@@ -1906,6 +1993,18 @@ export default function DashboardPage() {
                     <div className="aqi-block">
                       <AQIGauge key={`aqi-${district}-${aqi}`} aqi={aqi} animationKey={`${district}-${aqi}`} />
                       <span className="aqi-hint">數值越低，空氣品質越好</span>
+                      {liveSource === 'epa' && (
+                        <span className="aqi-data-source">
+                          環境部測站
+                          {liveDataTime && <> · {liveDataTime}</>}
+                        </span>
+                      )}
+                      {liveSource === 'tydep' && (
+                        <span className="aqi-data-source">
+                          桃園市環保局測站
+                          {liveDataTime && <> · 資料時間：{liveDataTime}</>}
+                        </span>
+                      )}
                     </div>
                   ) : (
                     <div className="aqi-block" style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600, padding: '24px 0', textAlign: 'center' }}>

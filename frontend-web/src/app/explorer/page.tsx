@@ -155,6 +155,7 @@ interface NaqoApiResponse { data: NaqoCard[]; count: number; error?: string; lat
 interface TydepAirCard {
   id: string; station: string; region: string; source: string;
   time: string;
+  aqi: number | null;
   pm25: number | null; pm10: number | null; o3: number | null;
   no2: number | null; so2: number | null; co: number | null;
 }
@@ -288,7 +289,7 @@ function buildAirRowsFromTydep(cards: TydepAirCard[]): AirRow[] {
     source: '桃園市環保局',
     region: card.region,
     time: card.time,
-    aqi: null,
+    aqi: card.aqi ?? null,
     pm25: card.pm25,
     pm10: card.pm10,
     o3: card.o3,

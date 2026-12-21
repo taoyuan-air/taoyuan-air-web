@@ -3,14 +3,10 @@ export const EPA_STATION_TO_DISTRICT: Record<string, string> = {
   觀音: "觀音區", 平鎮: "平鎮區", 龍潭: "龍潭區",
 };
 
-export const DISTRICT_STATIC_AQ: Record<string, { pm25: number; o3: number; aqi: number }> = {
-  桃園區: { pm25: 20, o3: 48, aqi: 75 }, 中壢區: { pm25: 18, o3: 42, aqi: 72 },
-  八德區: { pm25: 16, o3: 40, aqi: 68 }, 龜山區: { pm25: 19, o3: 44, aqi: 73 },
-  蘆竹區: { pm25: 14, o3: 36, aqi: 62 }, 大園區: { pm25: 12, o3: 35, aqi: 58 },
-  大溪區: { pm25: 13, o3: 37, aqi: 60 }, 平鎮區: { pm25: 16, o3: 40, aqi: 68 },
-  楊梅區: { pm25: 17, o3: 41, aqi: 70 }, 龍潭區: { pm25: 15, o3: 38, aqi: 65 },
-  觀音區: { pm25: 22, o3: 45, aqi: 78 }, 新屋區: { pm25: 21, o3: 43, aqi: 76 },
-  復興區: { pm25: 10, o3: 32, aqi: 52 },
+/** TYDEP（桃園市環保局）空品+氣象測站 → 行政區（僅接 dashboard 的兩個行政區） */
+export const TYDEP_STATION_TO_DISTRICT: Record<string, string> = {
+  新興國小:    "蘆竹區",
+  華亞科技園區: "龜山區",
 };
 
 export const DISTRICT_COORDINATES: Record<string, { latitude: number; longitude: number }> = {
