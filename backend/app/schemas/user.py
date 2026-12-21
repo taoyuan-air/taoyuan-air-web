@@ -39,13 +39,14 @@ class UserPublic(BaseModel):
     id: uuid.UUID
     username: str
     email: str
+    role: str = "user"
     birth_date: Optional[date]
     gender: Optional[str]
     default_district: Optional[str]
     sensitivity: str
     has_respiratory: bool
-    has_elderly: bool        # ← 新增
-    has_child: bool          # ← 新增
+    has_elderly: bool
+    has_child: bool
     two_factor_enabled: bool
     notif_pm25: bool
     notif_aqi: bool
