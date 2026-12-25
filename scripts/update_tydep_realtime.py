@@ -6,7 +6,8 @@ TYDEP（桃園市環保局）即時小時值入庫腳本。
   環保局 SFTP 上傳 CSV → /data/sftp_tydep/upload/
     → auto_move_watcher（TYDEP 版）搬到 data/raw/tydep-stations/realtime/
     → 本腳本（每小時排程）匯入 tydep_hourly_data，source = 'realtime'
-    → 匯入成功的檔案歸檔到 realtime/imported/YYYY/MM/，失敗的移到 realtime/failed/
+    → 成功的檔案歸檔到 imported/YYYY/MM/；格式錯誤或內容被資料庫拒絕移到 failed/
+    → 資料庫連線等暫時性錯誤或檔案系統錯誤保留待處理檔案，讓下次排程重試並回報非零狀態
 
 設計原則（比照 update_moe_realtime.py）：
   - 即時資料只補進資料庫，不覆蓋 source='history' 的歷史資料
@@ -23,9 +24,9 @@ TYDEP（桃園市環保局）即時小時值入庫腳本。
     ,,μg/m3,μg/m3,ppb,ppb,ppb,ppb,ppb,ppm,ppm,ppm,ppm,m/sec,deg,℃,%
     2026/11/11 13:00,(局)新興國小,13.0,32.0,54.3,...
   空品站（(局)開頭 4 站）有 15 個項目，氣象站（國小、污水廠 4 站）只有風速、風向、溫度、濕度。
-  也相容舊的暫定格式（表頭有「日期&時間」「測站」）。
+  也相容舊的暫定表頭（「日期&時間」「測站」）；PM2.5 欄位仍必須有可辨識的單位列。
 
-測站判斷：先看檔名的測站代號，對不到再看 CSV 裡的測站名稱。
+測站判斷：CSV 測站名稱須可辨識；可辨識的檔名代號須與內容一致。
 時間：monitor_date 直接取 CSV 時間，視為該小時的開始（13:00 → 13:00–13:59）。
      若環保局確認是「時段結束」，把 TIME_IS_PERIOD_END 改成 True。
 
@@ -57,6 +58,7 @@ from import_tydep_stations import (  # noqa: E402
 from convert_tydep_xlsx import STATION_MAP  # noqa: E402
 
 try:
+    import psycopg2
     from psycopg2.extras import execute_batch
 except ImportError:
     print('[ERROR] 請先安裝 psycopg2：pip3 install psycopg2-binary')
@@ -97,6 +99,7 @@ TIME_FORMATS = (
 )
 
 FILENAME_PATTERN = re.compile(r'^TYDEP_(?P<code>[A-Za-z0-9]+)_(?P<ts>\d{10})$')
+PM25_UNITS = {'ug/m3', 'µg/m3', 'μg/m3', 'µg/m³', 'μg/m³'}
 
 UPSERT_SQL = """
     INSERT INTO tydep_hourly_data
@@ -167,7 +170,9 @@ def map_columns(header: list) -> dict:
                 mapping.setdefault('station', idx)
             continue
         for code, aliases in COLUMN_ALIASES.items():
-            if key in {a.lower() for a in aliases} and code not in mapping:
+            if key in {a.lower() for a in aliases}:
+                if code in mapping:
+                    raise ValueError(f'重複欄位：{code}')
                 mapping[code] = idx
     return mapping
 
@@ -210,9 +215,26 @@ def parse_file(path: Path) -> tuple[list, list]:
     params = [code for code in PARAMETER_MAP if code in columns]
     if not params:
         raise ValueError(f'找不到任何量測項目欄位（表頭：{header}）')
+    if 'pm25' in params:
+        # The PM2.5 unit is recorded in the second CSV row, whose first two
+        # cells are blank. Never replace a missing or unknown source unit with
+        # the canonical database unit merely because the column name matches.
+        if (not body or len(body[0]) <= columns['pm25']
+                or len(body[0]) <= max(columns['datetime'], columns['station'])
+                or body[0][columns['datetime']].strip() or body[0][columns['station']].strip()
+                or body[0][columns['pm25']].strip() not in PM25_UNITS):
+            raise ValueError('PM2.5 來源單位缺失或不受支援')
 
     file_station = station_from_filename(path)
-    rows, warnings = [], []
+    if FILENAME_PATTERN.match(path.stem) and file_station is None:
+        raise ValueError(f'檔名含未知測站代碼：{path.name}')
+    filename_match = FILENAME_PATTERN.match(path.stem)
+    file_time = None
+    if filename_match:
+        file_time = parse_time(filename_match.group('ts'))
+        if file_time is None:
+            raise ValueError('檔名時間無法解析')
+    rows, warnings, keys = [], [], set()
     for line_no, record in enumerate(body, start=2):
         if not any(cell.strip() for cell in record):
             continue                                   # 空白列
@@ -220,27 +242,37 @@ def parse_file(path: Path) -> tuple[list, list]:
 
         raw_time = cell('datetime')
         if not raw_time:
-            continue                                   # 單位列（前兩欄空白）
+            if line_no == 2 and not cell('station'):
+                continue                               # 單位列（前兩欄空白）
+            raise ValueError(f'第 {line_no} 列缺少時間')
         monitor_date = parse_time(raw_time)
         if monitor_date is None:
-            warnings.append(f'第 {line_no} 列時間無法解析：{raw_time!r}')
-            continue
+            raise ValueError(f'第 {line_no} 列時間無法解析：{raw_time!r}')
+        if monitor_date != monitor_date.replace(minute=0, second=0, microsecond=0):
+            raise ValueError(f'第 {line_no} 列時間不是整點')
+        if file_time is not None and monitor_date != file_time:
+            raise ValueError(f'第 {line_no} 列時間與檔名不一致')
         if TIME_IS_PERIOD_END:
             monitor_date -= timedelta(hours=1)
 
         station_raw = cell('station')
-        station_id = file_station or STATION_LOOKUP.get(station_raw)
-        if not station_id:
-            warnings.append(f'第 {line_no} 列未知測站：{station_raw!r}（檔名 {path.name}）')
-            continue
         name_id = STATION_LOOKUP.get(station_raw)
-        if file_station and name_id and name_id != file_station:
-            warnings.append(f'第 {line_no} 列測站名稱 {station_raw!r} 與檔名 {path.name} 不一致，以檔名為準')
+        if not name_id:
+            raise ValueError(f'第 {line_no} 列未知測站：{station_raw!r}（檔名 {path.name}）')
+        if file_station and name_id != file_station:
+            raise ValueError(f'第 {line_no} 列測站名稱 {station_raw!r} 與檔名 {path.name} 不一致')
+        station_id = name_id
 
         for code in params:
             meta = PARAMETER_MAP[code]
+            key = (station_id, monitor_date, meta['id'])
+            if key in keys:
+                raise ValueError(f'第 {line_no} 列重複測站、時間與測項')
+            keys.add(key)
             raw_text = cell(code)
             numeric = parse_number(raw_text)
+            if code == 'pm25' and numeric is not None and numeric < 0:
+                numeric = None
             rows.append((
                 station_id,
                 monitor_date,
@@ -291,12 +323,12 @@ def main():
     base_dir = args.dir
     if not base_dir.exists():
         print(f'[INFO] 資料夾不存在，略過：{base_dir}')
-        return
+        return 0
 
     csv_files = sorted(p for p in base_dir.iterdir() if p.is_file() and p.suffix.lower() == '.csv')
     if not csv_files:
         print(f'[INFO] 沒有待匯入的 CSV：{base_dir}')
-        return
+        return 0
 
     conn = None if args.dry_run else connect_db()
     if not args.dry_run and not conn:
@@ -325,6 +357,24 @@ def main():
                 for w in warnings:
                     print(f'      [WARN] {w}')
 
+            except (psycopg2.DataError, psycopg2.IntegrityError) as e:
+                # The database rejected this file's contents: retrying cannot help,
+                # and keeping it would block every later file.
+                failed += 1
+                conn.rollback()
+                print(f'失敗：資料庫拒絕檔案內容（{type(e).__name__}）')
+                archive(path, base_dir, ok=False, note=f'{type(e).__name__}: {e}')
+            except (psycopg2.Error, OSError) as e:
+                # Leave this and subsequent files in the input directory for
+                # the next timer invocation. Do not log connection details.
+                failed += 1
+                if conn:
+                    try:
+                        conn.rollback()
+                    except psycopg2.Error:
+                        pass
+                print(f'暫時性匯入失敗（{type(e).__name__}），保留檔案供下次排程重試')
+                break
             except Exception as e:
                 failed += 1
                 if conn:
@@ -339,8 +389,9 @@ def main():
     print('-' * 60)
     print(f'[OK] 完成：{grand_total:,} 筆（有效 {grand_valid:,}），失敗檔案 {failed} 個')
     if failed and not args.dry_run:
-        print(f'     失敗檔案已移到 {base_dir / "failed"}，原因見同名 .err 檔')
+        print('     格式錯誤檔案移至 failed；資料庫或檔案系統失敗時保留待下次重試')
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())
