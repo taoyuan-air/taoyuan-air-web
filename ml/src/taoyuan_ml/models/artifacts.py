@@ -183,6 +183,8 @@ def verify_run() -> None:
         raise ValueError('Run has not completed training. Train a new run before using its outputs.')
     if sha256(settings.MODELS_DIR / 'config.toml') != metadata['config_sha256']:
         raise ValueError('Saved experiment config changed. Train a new run instead.')
+    if settings.read_config(settings.MODELS_DIR / 'config.toml', snapshot=True) != settings.CONFIG:
+        raise ValueError('Active runtime configuration differs from the saved run configuration.')
     verify_dataset(metadata['dataset_manifest'])
 
 

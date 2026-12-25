@@ -48,14 +48,16 @@ def history_dir() -> Path:
 def atomic_json(path: Path, value: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     serialized = json.dumps(value, ensure_ascii=False, allow_nan=False)
-    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
-                                     suffix='.tmp', delete=False) as stream:
-        temporary = Path(stream.name)
-        stream.write(serialized)
+    temporary = None
     try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
+                                         suffix='.tmp', delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(serialized)
         temporary.replace(path)
     finally:
-        temporary.unlink(missing_ok=True)
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def build_cells(boundary_path: Path | None = None):
@@ -104,14 +106,15 @@ def export_catalog() -> dict:
     return result
 
 
-def export_snapshot(target: pd.Timestamp) -> Path:
+def build_snapshot(target: pd.Timestamp, *, station_data: pd.DataFrame | None = None) -> dict:
+    """Build a snapshot without publishing it or modifying the catalog."""
     if pd.isna(target) or target.tzinfo is not None or target != target.floor('h'):
         raise ValueError('Use a whole local hour without a timezone offset (Asia/Taipei).')
-    catalog = json.loads((history_dir()/'catalog.json').read_text(encoding='utf-8'))
-    if target.strftime('%H:00') not in catalog['dates'].get(target.strftime('%Y-%m-%d'), []):
-        raise ValueError('No usable station history for this hour.')
     cells, grid = build_cells()
-    predicted = predict_grid(target, grid=grid, include_kriging=False)
+    options = {'grid': grid, 'include_kriging': False}
+    if station_data is not None:
+        options['station_data'] = station_data
+    predicted = predict_grid(target, **options)
     values = predicted.pm25_xgb
     if not np.isfinite(values).all():
         raise ValueError('Model returned non-finite predictions.')
@@ -122,12 +125,23 @@ def export_snapshot(target: pd.Timestamp) -> Path:
         feature['properties'].update(pm25=float(value), **band(float(value)),
             confidence_level=str(row.confidence_level),
             nearest_station_km=float(row.nearest_station_distance))
-    result = {'type': 'FeatureCollection', 'features': cells,
+    stations = sorted(predicted.attrs.get('stations') or [], key=lambda item: item['station_id'])
+    return {'type': 'FeatureCollection', 'features': cells,
         'metadata': {'schema_version': SCHEMA_VERSION, 'run_id': settings.RUN_ID,
             'dataset_id': settings.DATASET_ID, 'timestamp': target.isoformat(),
             'timezone': 'Asia/Taipei', 'unit': 'µg/m³', 'aggregation': 'hourly',
             'method': 'xgboost', 'cell_size_m': CELL_SIZE, 'grid_crs': 'EPSG:3826',
+            'station_count': len(stations), 'stations': stations,
             'note': '小時 PM2.5 空間推估；不是日 AQI、24 小時平均或未來預報。網格值為格內代表點推估，非面積平均。'}}
+
+
+def export_snapshot(target: pd.Timestamp) -> Path:
+    if pd.isna(target) or target.tzinfo is not None or target != target.floor('h'):
+        raise ValueError('Use a whole local hour without a timezone offset (Asia/Taipei).')
+    catalog = json.loads((history_dir()/'catalog.json').read_text(encoding='utf-8'))
+    if target.strftime('%H:00') not in catalog['dates'].get(target.strftime('%Y-%m-%d'), []):
+        raise ValueError('No usable station history for this hour.')
+    result = build_snapshot(target)
     path = history_dir() / f'{target:%Y%m%d_%H00}.geojson'
     atomic_json(path, result)
     return path
