@@ -20,18 +20,19 @@ import {
   type PlotData,
   type StationInfo,
 } from '@/lib/windLidarApi';
+import { C as _C } from '@shared/constants/theme';
 
 // ── 動態載入 WindLidarPanel（SSR disabled，Plotly 需要 browser DOM） ───────────
 const WindLidarPanel = dynamic(() => import('./WindLidarPanel'), { ssr: false });
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
+// glass / glassShadow 與全站標準不同（此元件更不透明、陰影略大），保留覆寫
 const C = {
-  rose:      '#4895EC',
-  roseAlpha: 'rgba(72,149,236,0.10)',
-  roseBorder:'rgba(72,149,236,0.28)',
-  glass:     'rgba(255,255,255,0.90)',
-  glassShadow:'0 4px 20px rgba(30,58,95,0.12)',
-  hint:      '#7A9AC0',
+  ..._C,
+  primaryAlpha:  'rgba(72,149,236,0.10)',
+  primaryBorder: 'rgba(72,149,236,0.28)',
+  glass:         'rgba(255,255,255,0.90)',
+  glassShadow:   '0 4px 20px rgba(30,58,95,0.12)',
 };
 
 // ── 面板設定（colorscale / zmin / zmax / unit / arrows）────────────────────────

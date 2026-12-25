@@ -15,14 +15,14 @@ import {
   type SpatialImageList,
 } from '@/lib/iopApi';
 
+import { C as _C } from '@shared/constants/theme';
+// primaryAlpha / primaryBorder / glass / glassShadow 與全站標準不同，保留覆寫
 const C = {
-  rose:        '#4895EC',
-  roseAlpha:   'rgba(72,149,236,0.10)',
-  roseBorder:  'rgba(72,149,236,0.28)',
-  glassShadow: '0 4px 20px rgba(30,58,95,0.12)',
-  muted:       '#4A6080',
-  hint:        '#7A9AC0',
-  text:        '#0F1D3A',
+  ..._C,
+  primaryAlpha:  'rgba(72,149,236,0.10)',
+  primaryBorder: 'rgba(72,149,236,0.28)',
+  glass:         'rgba(255,255,255,0.90)',
+  glassShadow:   '0 4px 20px rgba(30,58,95,0.12)',
 };
 
 // ── 工具函式 ──────────────────────────────────────────────────────────────────
@@ -150,8 +150,8 @@ function DatePills({
             flexShrink: 0,
             padding: sm ? '4px 10px' : '6px 14px',
             borderRadius: 999,
-            border: `1.5px solid ${active ? C.rose : C.roseBorder}`,
-            background: active ? C.rose : '#fff',
+            border: `1.5px solid ${active ? C.primary : C.primaryBorder}`,
+            background: active ? C.primary : '#fff',
             color: active ? '#fff' : C.muted,
             fontSize: sm ? 11 : 13, fontWeight: active ? 800 : 600,
             cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.13s',
@@ -218,7 +218,7 @@ function FadeImage({
       position: 'relative', width: '100%',
       paddingBottom: `${aspectRatio * 100}%`, minHeight,
       background: 'rgba(72,149,236,0.03)',
-      border: `1px solid ${C.roseBorder}`, borderRadius: showAxes ? '0 12px 0 0' : 12,
+      border: `1px solid ${C.primaryBorder}`, borderRadius: showAxes ? '0 12px 0 0' : 12,
       overflow: 'hidden',
     }}>
       <div style={{
@@ -372,7 +372,7 @@ function WindHourlyPanel({
         gap: narrow ? 14 : 20,
         padding: '16px 20px',
         background: 'rgba(72,149,236,0.04)',
-        borderRadius: 14, border: `1px solid ${C.roseBorder}`,
+        borderRadius: 14, border: `1px solid ${C.primaryBorder}`,
       }}>
         {/* 日期選擇 */}
         <div style={{ flex: '0 0 auto', display: 'flex', flexDirection: 'column', gap: 8, justifyContent: 'center' }}>
@@ -382,8 +382,8 @@ function WindHourlyPanel({
 
         {/* 分隔：寬螢幕垂直線，窄螢幕水平線 */}
         {narrow
-          ? <div style={{ height: 1, background: C.roseBorder }} />
-          : <div style={{ width: 1, background: C.roseBorder, flexShrink: 0, alignSelf: 'stretch' }} />
+          ? <div style={{ height: 1, background: C.primaryBorder }} />
+          : <div style={{ width: 1, background: C.primaryBorder, flexShrink: 0, alignSelf: 'stretch' }} />
         }
 
         {/* 時間控制 */}
@@ -393,8 +393,8 @@ function WindHourlyPanel({
               onClick={() => onHourChange(Math.max(0, hour - 1))} disabled={hour === 0}
               style={{
                 width: 36, height: 36, borderRadius: '50%',
-                border: `2px solid ${hour === 0 ? C.roseBorder : C.rose}`,
-                background: hour === 0 ? '#fff' : C.rose,
+                border: `2px solid ${hour === 0 ? C.primaryBorder : C.primary}`,
+                background: hour === 0 ? '#fff' : C.primary,
                 color: hour === 0 ? C.hint : '#fff',
                 cursor: hour === 0 ? 'not-allowed' : 'pointer',
                 opacity: hour === 0 ? 0.4 : 1,
@@ -409,10 +409,10 @@ function WindHourlyPanel({
             <div style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               padding: '10px 28px', background: '#fff', borderRadius: 12,
-              border: `1.5px solid ${C.roseBorder}`,
+              border: `1.5px solid ${C.primaryBorder}`,
               boxShadow: '0 2px 10px rgba(72,149,236,0.12)', minWidth: 130,
             }}>
-              <span style={{ fontSize: 28, fontWeight: 900, color: C.rose, letterSpacing: '-0.5px', lineHeight: 1.1 }}>
+              <span style={{ fontSize: 28, fontWeight: 900, color: C.primary, letterSpacing: '-0.5px', lineHeight: 1.1 }}>
                 {String(hour).padStart(2, '0')}:00
               </span>
             </div>
@@ -421,8 +421,8 @@ function WindHourlyPanel({
               onClick={() => onHourChange(Math.min(23, hour + 1))} disabled={hour === 23}
               style={{
                 width: 36, height: 36, borderRadius: '50%',
-                border: `2px solid ${hour === 23 ? C.roseBorder : C.rose}`,
-                background: hour === 23 ? '#fff' : C.rose,
+                border: `2px solid ${hour === 23 ? C.primaryBorder : C.primary}`,
+                background: hour === 23 ? '#fff' : C.primary,
                 color: hour === 23 ? C.hint : '#fff',
                 cursor: hour === 23 ? 'not-allowed' : 'pointer',
                 opacity: hour === 23 ? 0.4 : 1,
@@ -482,10 +482,10 @@ function HourlySection({ iopId, imageList }: { iopId: string; imageList: Spatial
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{
             width: 32, height: 32, borderRadius: 8, flexShrink: 0,
-            background: C.roseAlpha, border: `1px solid ${C.roseBorder}`,
+            background: C.primaryAlpha, border: `1px solid ${C.primaryBorder}`,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            <Map size={15} color={C.rose} strokeWidth={2} />
+            <Map size={15} color={C.primary} strokeWidth={2} />
           </div>
           <div>
             <div style={{ fontSize: 14, fontWeight: 800, color: C.text }}>逐小時 <PM25 /> 風場疊圖</div>
@@ -542,10 +542,10 @@ function DailySection({ iopId, imageList }: { iopId: string; imageList: SpatialI
       }}>
         <div style={{
           width: 32, height: 32, borderRadius: 8, flexShrink: 0,
-          background: C.roseAlpha, border: `1px solid ${C.roseBorder}`,
+          background: C.primaryAlpha, border: `1px solid ${C.primaryBorder}`,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
-          <BarChart2 size={15} color={C.rose} strokeWidth={2} />
+          <BarChart2 size={15} color={C.primary} strokeWidth={2} />
         </div>
         <div>
           <div style={{ fontSize: 14, fontWeight: 800, color: C.text }}>日均模型比較（RF vs XGBoost）</div>
@@ -556,7 +556,7 @@ function DailySection({ iopId, imageList }: { iopId: string; imageList: SpatialI
       </div>
 
       <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <span style={{ fontSize: 22, fontWeight: 900, color: C.rose, letterSpacing: '-0.3px' }}>
+        <span style={{ fontSize: 22, fontWeight: 900, color: C.primary, letterSpacing: '-0.3px' }}>
           {fmtFull(sel)}
         </span>
         <div>

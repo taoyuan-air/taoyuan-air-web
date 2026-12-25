@@ -11,21 +11,15 @@ import {
   UserCheck, Wind, Trash2
 } from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { C as _C } from '@shared/constants/theme';
 
 /* ─── Design tokens ──────────────────────────────────────────── */
+// coral 是設定頁專屬的刪除/警告色
 const C = {
-  primary:       '#4895EC',
-  primaryAlpha:  'rgba(72,149,236,0.12)',
-  primaryBorder: 'rgba(72,149,236,0.30)',
+  ..._C,
   coral:         '#C4614A',
   coralAlpha:    'rgba(196,97,74,0.10)',
   coralBorder:   'rgba(196,97,74,0.25)',
-  glass:         'rgba(255,255,255,0.52)',
-  glassBorder:   'rgba(255,255,255,0.72)',
-  glassShadow:   '0 4px 16px rgba(30,58,95,0.10)',
-  text:          '#0F1D3A',
-  muted:         '#4A6080',
-  hint:          '#7A9AC0',
 };
 
 const card: React.CSSProperties = {

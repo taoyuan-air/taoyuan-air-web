@@ -9,7 +9,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from .config import settings
 from .core.limiter import limiter
-from .routers import auth, exam_point, explorer, naqo, teds_point, user, uav, wind_lidar, moe, cwa, iop, mpl, pollution_events, station_timeseries
+from .routers import auth, exam_point, explorer, naqo, teds_point, user, uav, wind_lidar, moe, cwa, iop, mpl, pollution_events, station_timeseries, articles
 from .routers import ml_history, ml_history_snapshots
 
 from .services.gov_cache import gov_cache
@@ -55,6 +55,7 @@ app.include_router(pollution_events.router, prefix="/api")
 app.include_router(station_timeseries.router, prefix="/api")
 app.include_router(ml_history.router, prefix="/api")
 app.include_router(ml_history_snapshots.router, prefix="/api")
+app.include_router(articles.router, prefix="/api")
 
 
 @app.get("/health")

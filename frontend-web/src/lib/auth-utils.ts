@@ -1,16 +1,23 @@
+export type UserRole = 'user' | 'moderator' | 'admin';
+
+export function canEditArticles(user: UserProfile | null): boolean {
+  return user?.role === 'moderator' || user?.role === 'admin';
+}
+
 export interface UserProfile {
   id: string;
   username: string;
   email: string;
+  role: UserRole;
   birth_date: Date | null;
   gender: string | null;
   default_district: string | null;
   sensitivity: string;
-  /** @deprecated 已停用,不再蒐集;後端於第三份文件移除 */
+  /** @deprecated */
   has_respiratory?: boolean;
-  /** @deprecated 已停用,不再蒐集;後端於第三份文件移除 */
+  /** @deprecated */
   has_elderly?: boolean;
-  /** @deprecated 已停用,不再蒐集;後端於第三份文件移除 */
+  /** @deprecated */
   has_child?: boolean;
   two_factor_enabled: boolean;
   notif_pm25: boolean;

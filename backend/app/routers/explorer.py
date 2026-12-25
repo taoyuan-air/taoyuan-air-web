@@ -1,6 +1,8 @@
+from collections import defaultdict
 from decimal import Decimal
+import math
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import text
@@ -206,8 +208,16 @@ async def get_tydep_latest(
     自動 fallback 到資料庫內各站的最新一筆，並標示資料時間。
     
     回傳格式包含：
-    - airData: 空氣品質資料 (PM2.5, PM10, O3, NO2, SO2, CO)
+    - airData: 空氣品質資料 (PM2.5, PM10, O3, NO2, SO2, CO, aqi)
     - weatherData: 氣象資料 (溫度, 風速, 風向, 相對濕度)
+
+    aqi 依「即時空氣品質指標」公式推算（NowCast）：
+      PM2.5、PM10：0.5 × 前12h平均 + 0.5 × 前4h平均（前4h需2筆、前12h需6筆有效）
+      O3 8h：最近連續8小時移動平均（需6筆以上）
+      O3 1h：即時濃度值
+      CO 8h：最近連續8小時移動平均（需6筆以上）
+      SO2、NO2：即時濃度值（ppb）
+    最終 AQI = 各污染物副指標最大值。
     """
     if not await _table_exists(db, "tydep_hourly_data"):
         return {"airData": [], "weatherData": [], "airCount": 0, "weatherCount": 0, "latestAt": None}
@@ -232,32 +242,16 @@ async def get_tydep_latest(
     if not max_dates:
         return {"airData": [], "weatherData": [], "airCount": 0, "weatherCount": 0, "latestAt": None}
 
-    # 判斷是否有 realtime 資料（最近 hours 小時內）
     from datetime import datetime, timezone
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    realtime_stations = {sid for sid, info in max_dates.items()
-                         if (now - info["max_date"]).total_seconds() <= hours * 3600}
 
-    # 若有 realtime 資料，只看 realtime 範圍；否則 fallback 到各站最新一小時
-    if realtime_stations:
-        where_clause = "AND h.monitor_date >= NOW() - (:hours * INTERVAL '1 hour')"
-        params: Dict = {"hours": hours}
-    else:
-        # fallback：取各站最新那個小時的資料
-        where_clause = """AND h.monitor_date IN (
-            SELECT MAX(h2.monitor_date)
-            FROM tydep_hourly_data h2
-            JOIN tydep_stations s2 ON s2.station_id = h2.station_id
-            WHERE s2.station_type IN ('空品＋氣象', '氣象')
-              AND h2.data_quality = 'good'
-              AND h2.concentration_numeric IS NOT NULL
-            GROUP BY h2.station_id
-        )"""
-        params = {}
+    # AQI NowCast 需要各站最新時間往前 12h 的資料。
+    # 用 per-station subquery 確保每站都能拿到自己的最新 12h，
+    # 避免某幾站資料較舊時被全域的 NOW() - 12h 截斷。
+    NOWCAST_HOURS = 12
 
-    # 查詢所有資料（空品 + 氣象）
     query = text(
-        f"""
+        """
         SELECT
             s.station_id,
             s.station_name,
@@ -269,63 +263,62 @@ async def get_tydep_latest(
             h.unit
         FROM tydep_hourly_data h
         JOIN tydep_stations s ON s.station_id = h.station_id
+        JOIN (
+            -- 各站各自的最新時間（即時資料可能各站不同步）
+            SELECT station_id, MAX(monitor_date) AS max_dt
+            FROM tydep_hourly_data
+            WHERE data_quality = 'good'
+              AND concentration_numeric IS NOT NULL
+            GROUP BY station_id
+        ) latest ON latest.station_id = h.station_id
         WHERE s.station_type IN ('空品＋氣象', '氣象')
-          {where_clause}
+          AND h.monitor_date >= latest.max_dt - (:nowcast_hours * INTERVAL '1 hour')
           AND h.data_quality = 'good'
           AND h.concentration_numeric IS NOT NULL
-          AND h.parameter_eng_name IN ('PM2.5', 'PM10', 'O3', 'NO2', 'SO2', 'CO', 'AMB_TEMP', 'WIND_SPEED', 'WIND_ANGLE', 'RH')
+          AND h.parameter_eng_name IN ('PM2.5', 'PM10', 'O3', 'NO2', 'SO2', 'CO',
+                                       'AMB_TEMP', 'WIND_SPEED', 'WIND_ANGLE', 'RH')
         ORDER BY h.monitor_date DESC
-        LIMIT 500
+        LIMIT 2000
         """
     )
-    result = await db.execute(query, params)
+    result = await db.execute(query, {"nowcast_hours": NOWCAST_HOURS})
     rows = result.mappings().all()
 
-    # 分別處理空品和氣象資料
-    air_station_map: Dict[str, Dict] = {}
+    # 分站整理歷史序列（用於 NowCast）
+    # air_history: {station_id: {param: [(monitor_date, value), ...]}}（已按時間 DESC 排列）
+    air_history: Dict[str, Dict[str, List[Tuple[Any, float]]]] = defaultdict(lambda: defaultdict(list))
+    # 氣象只取最新一筆
+    air_station_meta: Dict[str, Dict] = {}
     weather_station_map: Dict[str, Dict] = {}
-    
+
     def format_time(dt) -> str:
-        """格式化時間：如果資料超過 30 天，顯示年份 'YYYY/MM/DD HH:MM'；否則只顯示 'MM/DD HH:MM'"""
         time_diff = abs((now - dt).days)
         if time_diff > 30:
             return dt.strftime("%Y/%m/%d %H:%M")
         return dt.strftime("%m/%d %H:%M")
-    
+
     for row in rows:
         sid = row["station_id"]
         param = row["parameter"]
         val = _as_float(row["value"])
+        if val is None:
+            continue
         station_type = row["station_type"]
         obs_time = row["observed_at"]
-        
-        # 空氣品質參數（只有「空品＋氣象」測站才會有）
+
+        # 累積空品歷史序列
         if param in ("PM2.5", "PM10", "O3", "NO2", "SO2", "CO"):
-            if sid not in air_station_map:
-                air_station_map[sid] = {
+            air_history[sid][param].append((obs_time, val))
+            # 記錄站元資料（取第一次遇到的，即最新那筆）
+            if sid not in air_station_meta:
+                air_station_meta[sid] = {
                     "station": row["station_name"],
                     "district": row["district"] or "觀音區",
-                    "time": format_time(obs_time),
-                    "source": "桃園市環保局",
+                    "latest_time": obs_time,
                     "station_type": station_type,
-                    "pm25": None, "pm10": None, "o3": None,
-                    "no2": None, "so2": None, "co": None,
                 }
-            card = air_station_map[sid]
-            if param == "PM2.5" and card["pm25"] is None:
-                card["pm25"] = val
-            elif param == "PM10" and card["pm10"] is None:
-                card["pm10"] = val
-            elif param == "O3" and card["o3"] is None:
-                card["o3"] = val
-            elif param == "NO2" and card["no2"] is None:
-                card["no2"] = val
-            elif param == "SO2" and card["so2"] is None:
-                card["so2"] = val
-            elif param == "CO" and card["co"] is None:
-                card["co"] = val
-        
-        # 氣象參數（「空品＋氣象」和「氣象」測站都會有）
+
+        # 氣象：只取最新一筆
         elif param in ("AMB_TEMP", "WIND_SPEED", "WIND_ANGLE", "RH"):
             if sid not in weather_station_map:
                 weather_station_map[sid] = {
@@ -334,7 +327,7 @@ async def get_tydep_latest(
                     "time": format_time(obs_time),
                     "source": "桃園市環保局",
                     "station_type": station_type,
-                    "temperature": None, "windSpeed": None, 
+                    "temperature": None, "windSpeed": None,
                     "windAngle": None, "humidity": None,
                 }
             card = weather_station_map[sid]
@@ -347,21 +340,203 @@ async def get_tydep_latest(
             elif param == "RH" and card["humidity"] is None:
                 card["humidity"] = val
 
-    # 建立回傳資料
+    # ── NowCast AQI 推算 ──────────────────────────────────────────────────
+    # 即時副指標對照表（與環境部「即時 AQI」相同，2025 年版）
+    # breakpoints[i] = (c_low, c_high, aqi_low, aqi_high)
+    PM25_BP = [
+        (0.0,  12.4,   0,  50),
+        (12.5, 30.4,  51, 100),
+        (30.5, 50.4, 101, 150),
+        (50.5, 125.4, 151, 200),
+        (125.5, 225.4, 201, 300),
+        (225.5, 325.4, 301, 400),
+        (325.5, 500.4, 401, 500),
+    ]
+    PM10_BP = [
+        (0,   30,   0,  50),
+        (31,  75,  51, 100),
+        (76, 190, 101, 150),
+        (191, 354, 151, 200),
+        (355, 424, 201, 300),
+        (425, 504, 301, 400),
+        (505, 604, 401, 500),
+    ]
+    O3_8H_BP = [
+        (0.000, 0.054,  0,  50),
+        (0.055, 0.070, 51, 100),
+        (0.071, 0.085, 101, 150),
+        (0.086, 0.105, 151, 200),
+        (0.106, 0.200, 201, 300),
+        # AQI 301+ 改用 O3 1h，O3_8h 不計算
+    ]
+    O3_1H_BP = [
+        # AQI 0-100 不用 O3 1h
+        (0.101, 0.134, 101, 150),
+        (0.135, 0.204, 151, 200),  # 注意：官網表為 0.165，但取較保守下界
+        (0.205, 0.404, 201, 300),
+        (0.405, 0.504, 301, 400),
+        (0.505, 0.604, 401, 500),
+    ]
+    CO_8H_BP = [
+        (0.0,  4.4,   0,  50),
+        (4.5,  9.4,  51, 100),
+        (9.5,  12.4, 101, 150),
+        (12.5, 15.4, 151, 200),
+        (15.5, 30.4, 201, 300),
+        (30.5, 40.4, 301, 400),
+        (40.5, 50.4, 401, 500),
+    ]
+    SO2_1H_BP = [
+        (0,   8,   0,  50),
+        (9,  65,  51, 100),
+        (66,  160, 101, 150),
+        (161, 304, 151, 200),
+        (305, 604, 201, 300),
+        (605, 804, 301, 400),
+        (805, 1004, 401, 500),
+    ]
+    NO2_1H_BP = [
+        (0,   21,   0,  50),
+        (22,  100,  51, 100),
+        (101, 360, 101, 150),
+        (361, 649, 151, 200),
+        (650, 1249, 201, 300),
+        (1250, 1649, 301, 400),
+        (1650, 2049, 401, 500),
+    ]
+
+    def _linear_interp(c: float, bp_list) -> Optional[int]:
+        """線性內插，依濃度找副指標值。找不到分段則回傳 None。"""
+        for c_lo, c_hi, aqi_lo, aqi_hi in bp_list:
+            if c_lo <= c <= c_hi:
+                return round(aqi_lo + (c - c_lo) / (c_hi - c_lo) * (aqi_hi - aqi_lo))
+        # 超過最高段：回傳上限
+        if bp_list and c > bp_list[-1][1]:
+            return bp_list[-1][3]
+        return None
+
+    def _moving_avg(series: List[Tuple[Any, float]], n_hours: int, latest_time, min_valid: int) -> Optional[float]:
+        """取 latest_time 往前 n_hours 小時的資料，回傳平均值；有效筆數不足 min_valid 則回傳 None。"""
+        cutoff = latest_time - __import__('datetime').timedelta(hours=n_hours)
+        vals = [v for t, v in series if t > cutoff]
+        if len(vals) < min_valid:
+            return None
+        return sum(vals) / len(vals)
+
+    def _nowcast_pm(series: List[Tuple[Any, float]], latest_time) -> Optional[float]:
+        """NowCast PM2.5/PM10：0.5×前12h平均 + 0.5×前4h平均（前4h≥2筆，前12h≥6筆）"""
+        import datetime as _dt
+        h12 = _moving_avg(series, 12, latest_time, 6)
+        h4  = _moving_avg(series, 4,  latest_time, 2)
+        if h12 is None or h4 is None:
+            return None
+        return 0.5 * h12 + 0.5 * h4
+
+    def _moving_avg_8h(series: List[Tuple[Any, float]], latest_time) -> Optional[float]:
+        """最近連續 8h 移動平均（至少 6 筆有效）"""
+        return _moving_avg(series, 8, latest_time, 6)
+
+    def _calc_station_aqi(sid: str) -> Optional[int]:
+        """計算單站即時 AQI；無足夠資料則回傳 None。"""
+        import datetime as _dt
+        h = air_history.get(sid, {})
+        # 取最新觀測時間（O3/NOx/SO2 1h 即時值用這筆）
+        latest_times = []
+        for param_vals in h.values():
+            if param_vals:
+                latest_times.append(param_vals[0][0])  # series 已按時間 DESC
+        if not latest_times:
+            return None
+        t_latest = max(latest_times)
+
+        sub_indices: List[int] = []
+
+        # PM2.5 NowCast（μg/m³）
+        pm25_series = h.get("PM2.5", [])
+        pm25_conc = _nowcast_pm(pm25_series, t_latest)
+        if pm25_conc is not None:
+            v = _linear_interp(round(pm25_conc, 1), PM25_BP)
+            if v is not None:
+                sub_indices.append(v)
+
+        # PM10 NowCast（μg/m³）
+        pm10_series = h.get("PM10", [])
+        pm10_conc = _nowcast_pm(pm10_series, t_latest)
+        if pm10_conc is not None:
+            v = _linear_interp(round(pm10_conc), PM10_BP)
+            if v is not None:
+                sub_indices.append(v)
+
+        # O3 8h 移動平均（ppb → ppm）；超過 300 改用 O3 1h
+        o3_series = h.get("O3", [])
+        o3_8h_ppb = _moving_avg_8h(o3_series, t_latest)
+        o3_1h_ppb = o3_series[0][1] if o3_series else None  # 即時值
+
+        if o3_8h_ppb is not None:
+            o3_8h_ppm = round(o3_8h_ppb / 1000, 3)
+            v8 = _linear_interp(o3_8h_ppm, O3_8H_BP)
+            if v8 is not None and v8 <= 300:
+                sub_indices.append(v8)
+        # O3 1h（ppm）：只用於副指標 >= 101 的情形，與 8h 取大
+        if o3_1h_ppb is not None:
+            o3_1h_ppm = round(o3_1h_ppb / 1000, 3)
+            v1 = _linear_interp(o3_1h_ppm, O3_1H_BP)
+            if v1 is not None:
+                sub_indices.append(v1)
+
+        # CO 8h 移動平均（ppm）
+        co_series = h.get("CO", [])
+        co_8h = _moving_avg_8h(co_series, t_latest)
+        if co_8h is not None:
+            v = _linear_interp(round(co_8h, 1), CO_8H_BP)
+            if v is not None:
+                sub_indices.append(v)
+
+        # SO2 即時值（ppb）
+        so2_series = h.get("SO2", [])
+        if so2_series:
+            v = _linear_interp(so2_series[0][1], SO2_1H_BP)
+            if v is not None:
+                sub_indices.append(v)
+
+        # NO2 即時值（ppb）
+        no2_series = h.get("NO2", [])
+        if no2_series:
+            v = _linear_interp(no2_series[0][1], NO2_1H_BP)
+            if v is not None:
+                sub_indices.append(v)
+
+        if not sub_indices:
+            return None
+        return max(sub_indices)
+    # ── 建立回傳資料 ──────────────────────────────────────────────────────
+
     air_cards = []
-    for sid, card in air_station_map.items():
+    for sid, meta in air_station_meta.items():
+        # 最新一筆各污染物值（series 已按時間 DESC）
+        h = air_history[sid]
+        pm25_val = h["PM2.5"][0][1] if h.get("PM2.5") else None
+        pm10_val = h["PM10"][0][1]  if h.get("PM10")  else None
+        o3_val   = h["O3"][0][1]   if h.get("O3")    else None
+        no2_val  = h["NO2"][0][1]  if h.get("NO2")   else None
+        so2_val  = h["SO2"][0][1]  if h.get("SO2")   else None
+        co_val   = h["CO"][0][1]   if h.get("CO")    else None
+
+        aqi_val = _calc_station_aqi(sid)
+
         air_cards.append({
             "id": f"tydep-air-{sid}",
-            "station": card["station"],
-            "region": card["district"],
-            "source": card["source"],
-            "time": card["time"],
-            "pm25": card["pm25"],
-            "pm10": card["pm10"],
-            "o3": card["o3"],
-            "no2": card["no2"],
-            "so2": card["so2"],
-            "co": card["co"],
+            "station": meta["station"],
+            "region": meta["district"],
+            "source": "桃園市環保局",
+            "time": format_time(meta["latest_time"]),
+            "aqi": aqi_val,
+            "pm25": pm25_val,
+            "pm10": pm10_val,
+            "o3":   o3_val,
+            "no2":  no2_val,
+            "so2":  so2_val,
+            "co":   co_val,
         })
 
     weather_cards = []

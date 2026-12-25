@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react';
+import { C as _C } from '@shared/constants/theme';
 
 // ── Plotly 型別（僅供 TypeScript 用） ────────────────────────────────────────
 type PlotlyModule = typeof import('plotly.js-dist-min');
@@ -198,9 +199,8 @@ export interface WindLidarPanelProps {
 const CHART_HEIGHT = 260;
 
 const C = {
-  rose:      '#4895EC',
-  hint:      '#7A9AC0',
-  glass:     'rgba(255,255,255,0.90)',
+  ..._C,
+  glass:       'rgba(255,255,255,0.90)',
   glassShadow: '0 4px 20px rgba(30,58,95,0.12)',
 };
 
@@ -288,7 +288,7 @@ export default function WindLidarPanel({
       font: { family: 'system-ui, sans-serif', size: 11 },
       title: {
         text: `<b>${title}</b>`,
-        font: { size: 13, color: C.rose },
+        font: { size: 13, color: C.primary },
         x: 0.01,
         xanchor: 'left',
       },
@@ -312,7 +312,7 @@ export default function WindLidarPanel({
         orientation: 'h',
         bgcolor: 'rgba(255,255,255,0.75)',
         color: C.hint ?? '#7A9AC0',
-        activecolor: C.rose,
+        activecolor: C.primary,
       },
     };
   }
