@@ -11,7 +11,6 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from ..config import settings
-from .ml_training_report import training_report
 
 router = APIRouter(prefix='/ml/history', tags=['ml-history'])
 ROOT = Path(__file__).resolve().parents[3]
@@ -35,15 +34,6 @@ def catalog():
 @router.get('/catalog')
 def get_catalog():
     return catalog()
-
-
-@router.get('/training-report')
-def get_training_report():
-    try:
-        return training_report(DATA_ROOT, RUN_ID)
-    except (OSError, ValueError, KeyError, TypeError):
-        logger.exception('Cannot read historical model training report')
-        raise HTTPException(503, '訓練成果尚未備齊，請確認模型與比較報告已產生。')
 
 
 @router.get('/grid')
