@@ -25,6 +25,11 @@ class User(Base):
     notif_health = Column(Boolean, default=False)
     notif_system = Column(Boolean, default=True)
     is_active = Column(Boolean, default=True)
+    # RBAC（database/rbac_schema.sql）
+    role = Column(String(20), nullable=False, server_default="user")
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    expert_title = Column(String(50), nullable=True)
+    last_article_submitted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now())
     password_changed_at = Column(DateTime(timezone=True), server_default=func.now())

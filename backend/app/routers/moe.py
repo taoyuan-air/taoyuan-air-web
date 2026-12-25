@@ -12,7 +12,7 @@ from typing import Any, List, Optional
 from urllib.parse import quote, urlencode
 
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
 from ..config import settings
@@ -122,6 +122,30 @@ def is_taoyuan_record(r: dict) -> bool:
     if county:
         return county == MOE_COUNTY
     return (r.get("sitename") or "") in MOE_TARGET_STATIONS
+
+
+@router.get("/moe/history")
+@limiter.limit("60/minute")
+async def get_moe_history(
+    request: Request,
+    station: str = Query(..., min_length=1, max_length=20),
+    hours: int = Query(default=24, ge=1, le=48),
+):
+    """
+    回傳指定環境部測站過去 N 小時逐時 PM2.5（及其他空品指標）。
+
+    station: 測站名稱，如「中壢」「桃園」（桃園市六站之一）。
+    hours: 往回幾小時，預設 24。
+    資料來自環境部歷史 API (aqx_p_488)，10 分鐘 TTL 快取。
+    回傳 { past: [{t, pm25, aqi, ...}] }，結構與 /api/explorer/timeseries 一致。
+    """
+    from .station_timeseries import _moe_past_cached
+
+    if station not in MOE_TARGET_STATIONS:
+        return JSONResponse({"error": f"不支援的測站：{station}"}, status_code=400)
+
+    rows = await _moe_past_cached(station, hours)
+    return JSONResponse({"station": station, "past": rows})
 
 
 @router.get("/moe")

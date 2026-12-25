@@ -20,14 +20,14 @@ import {
   type HgVariable,
 } from '@/lib/iopApi';
 
+import { C as _C } from '@shared/constants/theme';
+// primaryAlpha / primaryBorder / glass / glassShadow 與全站標準不同，保留覆寫
 const C = {
-  rose:        '#4895EC',
-  roseAlpha:   'rgba(72,149,236,0.10)',
-  roseBorder:  'rgba(72,149,236,0.28)',
-  glassShadow: '0 4px 20px rgba(30,58,95,0.12)',
-  muted:       '#4A6080',
-  hint:        '#7A9AC0',
-  text:        '#0F1D3A',
+  ..._C,
+  primaryAlpha:  'rgba(72,149,236,0.10)',
+  primaryBorder: 'rgba(72,149,236,0.28)',
+  glass:         'rgba(255,255,255,0.90)',
+  glassShadow:   '0 4px 20px rgba(30,58,95,0.12)',
 };
 
 interface Props {
@@ -62,7 +62,7 @@ function ColumnPanel({
         position: 'absolute', top: 0, right: 0, zIndex: 600,
         width: 280,
         background: '#fff',
-        border: `1px solid ${C.roseBorder}`,
+        border: `1px solid ${C.primaryBorder}`,
         borderRadius: 16,
         boxShadow: '0 8px 40px rgba(30,58,95,0.18)',
         display: 'flex', flexDirection: 'column',
@@ -87,7 +87,7 @@ function ColumnPanel({
           <button
             onClick={() => variables.forEach((v) => onChange(v.variables_id, true))}
             style={{
-              fontSize: 11, fontWeight: 700, color: allChecked ? C.hint : C.rose,
+              fontSize: 11, fontWeight: 700, color: allChecked ? C.hint : C.primary,
               background: 'none', border: 'none', cursor: allChecked ? 'default' : 'pointer',
               padding: '2px 6px', fontFamily: 'inherit',
             }}
@@ -129,15 +129,15 @@ function ColumnPanel({
               style={{
                 display: 'flex', alignItems: 'center', gap: 10,
                 padding: '7px 18px', cursor: 'pointer',
-                background: checked ? C.roseAlpha : 'transparent',
+                background: checked ? C.primaryAlpha : 'transparent',
                 transition: 'background-color 0.1s',
               }}
             >
               <div
                 style={{
                   width: 16, height: 16, borderRadius: 4, flexShrink: 0,
-                  border: `1.5px solid ${checked ? C.rose : 'rgba(30,58,95,0.25)'}`,
-                  background: checked ? C.rose : 'transparent',
+                  border: `1.5px solid ${checked ? C.primary : 'rgba(30,58,95,0.25)'}`,
+                  background: checked ? C.primary : 'transparent',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   transition: 'all 0.12s',
                 }}
@@ -235,7 +235,7 @@ export default function IOPHgTable({ iopId }: Props) {
                 display: 'flex', gap: 6, padding: '5px',
                 background: 'rgba(255,255,255,0.70)',
                 borderRadius: 999,
-                border: `1px solid ${C.roseBorder}`,
+                border: `1px solid ${C.primaryBorder}`,
                 boxShadow: C.glassShadow,
               }}
             >
@@ -249,7 +249,7 @@ export default function IOPHgTable({ iopId }: Props) {
                       padding: '7px 18px', borderRadius: 999, border: 'none',
                       cursor: 'pointer', fontSize: 12, fontWeight: isActive ? 800 : 600,
                       color: isActive ? '#fff' : C.muted,
-                      background: isActive ? C.rose : 'transparent',
+                      background: isActive ? C.primary : 'transparent',
                       boxShadow: isActive ? '0 2px 10px rgba(72,149,236,0.30)' : 'none',
                       transition: 'all 0.15s', fontFamily: 'inherit',
                     }}
@@ -270,9 +270,9 @@ export default function IOPHgTable({ iopId }: Props) {
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
                 padding: '7px 14px', borderRadius: 999,
-                border: `1px solid ${panelOpen ? C.rose : C.roseBorder}`,
-                background: panelOpen ? C.roseAlpha : '#fff',
-                color: panelOpen ? C.rose : C.muted,
+                border: `1px solid ${panelOpen ? C.primary : C.primaryBorder}`,
+                background: panelOpen ? C.primaryAlpha : '#fff',
+                color: panelOpen ? C.primary : C.muted,
                 fontSize: 12, fontWeight: 700, cursor: 'pointer',
                 boxShadow: C.glassShadow, fontFamily: 'inherit',
                 transition: 'all 0.15s',
@@ -298,7 +298,7 @@ export default function IOPHgTable({ iopId }: Props) {
             style={{
               display: 'flex', alignItems: 'center', gap: 6,
               padding: '7px 14px', borderRadius: 999,
-              border: `1px solid ${C.roseBorder}`,
+              border: `1px solid ${C.primaryBorder}`,
               background: '#fff', color: C.muted,
               fontSize: 12, fontWeight: 700, textDecoration: 'none',
               boxShadow: C.glassShadow, transition: 'all 0.15s', whiteSpace: 'nowrap',

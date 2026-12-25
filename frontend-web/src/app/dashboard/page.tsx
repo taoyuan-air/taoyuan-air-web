@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronsRight, Frown, MapPin, Meh, Smile,
   Sun, Cloud, CloudRain, CloudDrizzle, CloudLightning, Droplet, Wind,
@@ -14,73 +14,76 @@ import {
 } from '@shared/api/cwa';
 import {
   EPA_STATION_TO_DISTRICT,
+  TYDEP_STATION_TO_DISTRICT,
   findNearestDistrict,
 } from '@shared/constants/districts';
+import { AQI_LEVELS, POLLUTANT_BREAKPOINTS } from '@shared/constants/airHealth';
 import TaoyuanSVGMap from '@/components/map/TaoyuanSVGMap';
 import type { WeatherOverlay } from '@/components/map/TaoyuanSVGMap';
 import { API_BASE } from '@/lib/apiBase';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
+import { C as _C } from '@shared/constants/theme';
 
 const fetchMoeStations = (): Promise<MoeStationData[]> =>
   fetch(`${API_BASE}/moe`)
     .then(r => r.json())
     .then(response => response.data);
 
+// TYDEP 空品卡（帶推算後的 aqi）
+interface TydepAirCard {
+  id: string;
+  station: string;
+  region: string;
+  source: string;
+  time: string;
+  aqi: number | null;
+  pm25: number | null;
+  pm10: number | null;
+  o3: number | null;
+  no2: number | null;
+  so2: number | null;
+  co: number | null;
+}
+interface TydepLatestResponse {
+  airData: TydepAirCard[];
+  latestAt?: string | null;
+}
+
+const fetchTydepLatest = (): Promise<TydepLatestResponse> =>
+  fetch(`${API_BASE}/explorer/tydep/latest?hours=48`, { credentials: 'include' })
+    .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+
 const C = {
-  rose: '#4895EC',
-  roseLt: 'rgba(72,149,236,0.12)',
-  roseBorder: 'rgba(72,149,236,0.30)',
-  glass: 'rgba(255,255,255,0.52)',
-  glassInner: 'rgba(255,255,255,0.80)',
-  glassShadow: 'rgba(30,58,95,0.10)',
-  text: '#0F1D3A',
-  muted: '#4A6080',
-  hint: '#7A9AC0',
+  ..._C,
+  glassShadow:  'rgba(30,58,95,0.10)',
+  glassInner:   'rgba(255,255,255,0.80)',
 };
 
-const COLORS = {
-  good: '#4caf50',
-  moderate: '#edbb05',
-  unhealthySensitive: '#ff9800',
-  unhealthy: '#f44336',
-  veryUnhealthy: '#9c27b0',
-  hazardous: '#1a0028',
+// 顏色統一從 AQI_LEVELS 取，與 airHealth.ts 保持一致
+const COLORS = Object.fromEntries(
+  [['good', 1], ['moderate', 2], ['unhealthySensitive', 3], ['unhealthy', 4], ['veryUnhealthy', 5], ['hazardous', 6]]
+    .map(([key, id]) => [key, AQI_LEVELS.find(l => l.id === id)!.hex])
+) as Record<string, string>;
+
+// PM2.5 分級：依 POLLUTANT_BREAKPOINTS['PM2.5']（114 年標準），對應 AQI_LEVELS 色碼
+const getPM25Color = (v: number): string => {
+  const bp = POLLUTANT_BREAKPOINTS['PM2.5'];
+  for (let i = 0; i < bp.length; i++) {
+    const range = bp[i];
+    if (range && v <= range[1]) return AQI_LEVELS[i].hex;
+  }
+  return AQI_LEVELS[AQI_LEVELS.length - 1].hex;
 };
 
 
-
-const TREND_DATA = [
-  0.3, 0.2, 0.3, 0.5, 0.58, 0.47, 0.48, 0.52, 0.65, 0.42, 0.38,
-  0.35, 0.3, 0.28, 0.4, 0.55, 0.6, 0.52, 0.45, 0.38, 0.3,
-  0.25, 0.28, 0.32, 0.38, 0.42, 0.48, 0.5, 0.45, 0.4,
-  0.38, 0.35, 0.33, 0.3, 0.28, 0.32, 0.35, 0.38,
-];
-
-const getAQIColor = (aqi: number) => {
-  if (aqi <= 50) return COLORS.good;
-  if (aqi <= 100) return COLORS.moderate;
-  if (aqi <= 150) return COLORS.unhealthySensitive;
-  if (aqi <= 200) return COLORS.unhealthy;
-  if (aqi <= 300) return COLORS.veryUnhealthy;
-  return COLORS.hazardous;
+const getAQIColor = (aqi: number): string => {
+  const level = AQI_LEVELS.find(l => aqi >= l.min && aqi <= l.max) ?? AQI_LEVELS[AQI_LEVELS.length - 1];
+  return level.hex;
 };
 
-const getAQIStatus = (aqi: number) => {
-  if (aqi <= 50) return '良好';
-  if (aqi <= 100) return '普通';
-  if (aqi <= 150) return '敏感族群';
-  if (aqi <= 200) return '不健康';
-  if (aqi <= 300) return '非常不健康';
-  return '危害';
-};
-
-const getPM25Color = (v: number) => {
-  if (v <= 15.4) return COLORS.good;
-  if (v <= 35.4) return COLORS.moderate;
-  if (v <= 54.4) return COLORS.unhealthySensitive;
-  if (v <= 150.4) return COLORS.unhealthy;
-  if (v <= 250.4) return COLORS.veryUnhealthy;
-  return COLORS.hazardous;
+const getAQIStatus = (aqi: number): string => {
+  const level = AQI_LEVELS.find(l => aqi >= l.min && aqi <= l.max) ?? AQI_LEVELS[AQI_LEVELS.length - 1];
+  return level.label;
 };
 
 const getO3Color = (v: number) => {
@@ -232,7 +235,8 @@ function HBar({
   );
 }
 
-function TrendBars() {
+/* ── 舊版 TrendBars（含未來 12h 預測）── 保留備用，已改為下方僅顯示過去和現在的版本
+function TrendBars_WithFuture() {
   const BAR_W = 12;
   const BAR_GAP = 8;
   const MAX_H = 74;
@@ -272,10 +276,10 @@ function TrendBars() {
       if (value <= 0.7) return '#999999';
       return '#7B7B7B';
     }
-    if (value <= 0.3) return '#7ec480'; 
-    if (value <= 0.5) return '#f2d44a';  
-    if (value <= 0.7) return '#f87171';  
-    return '#c07bc0'; 
+    if (value <= 0.3) return '#7ec480';
+    if (value <= 0.5) return '#f2d44a';
+    if (value <= 0.7) return '#f87171';
+    return '#c07bc0';
   };
 
   const dateLabel = (index: number) => {
@@ -345,6 +349,281 @@ function TrendBars() {
         </div>
       </div>
     </div>
+  );
+}
+── 舊版結束 ── */
+
+// PM2.5 y 軸上限（μg/m³）：225.5 為「危害」等級下緣，超過此值以滿高顯示
+const PM25_MAX = 225.5;
+
+/** 把 PM2.5 μg/m³ 轉成 0–1 的比例（上限 PM25_MAX） */
+const pm25Ratio = (v: number) => Math.min(Math.max(v, 0) / PM25_MAX, 1);
+
+type TrendPoint = { t: string; pm25?: number | null };
+
+function TrendBars({ district }: { district: string }) {
+  const BAR_W = 12;
+  const BAR_GAP = 8;
+  const NOW_BAR_W = 16;    
+  const NOW_GAP_LEFT = 10; 
+  const MAX_H = 100;
+  const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [isOverflow, setIsOverflow] = React.useState(false);
+  const [tooltip, setTooltip] = React.useState<{ index: number; x: number; y: number } | null>(null);
+
+  // 判斷此行政區是否有對應的環境部測站
+  const sitename = useMemo(
+    () => Object.entries(EPA_STATION_TO_DISTRICT).find(([, d]) => d === district)?.[0] ?? null,
+    [district],
+  );
+
+  // EPA 找不到時，查 TYDEP 測站（僅龜山區→華亞科技園區、蘆竹區→新興國小）
+  const tydepStationName = useMemo(
+    () => sitename ? null : (Object.entries(TYDEP_STATION_TO_DISTRICT).find(([, d]) => d === district)?.[0] ?? null),
+    [district, sitename],
+  );
+
+  const [trendPoints, setTrendPoints] = React.useState<TrendPoint[]>([]);
+  const [trendLoading, setTrendLoading] = React.useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  React.useEffect(() => {
+    // EPA 測站 api
+    if (sitename) {
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      setTrendLoading(true);
+      fetch(`${API_BASE}/moe/history?station=${encodeURIComponent(sitename)}&hours=25`, {
+        credentials: 'include',
+        signal: ctrl.signal,
+      })
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        .then((json: { past: TrendPoint[] }) => setTrendPoints(json.past ?? []))
+        .catch(err => { if (err.name !== 'AbortError') setTrendPoints([]); })
+        .finally(() => setTrendLoading(false));
+      return () => ctrl.abort();
+    }
+
+    // TYDEP 測站 api
+    if (tydepStationName) {
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      setTrendLoading(true);
+      fetch(
+        `${API_BASE}/explorer/timeseries?source=${encodeURIComponent('桃園市環保局')}&station=${encodeURIComponent(tydepStationName)}`,
+        { credentials: 'include', signal: ctrl.signal },
+      )
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        .then((json: { past: TrendPoint[] }) => setTrendPoints(json.past ?? []))
+        .catch(err => { if (err.name !== 'AbortError') setTrendPoints([]); })
+        .finally(() => setTrendLoading(false));
+      return () => ctrl.abort();
+    }
+
+    // 兩者皆無
+    setTrendPoints([]);
+  }, [sitename, tydepStationName]);
+
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const check = () => setIsOverflow(el.scrollWidth > el.clientWidth);
+    const raf = requestAnimationFrame(check);
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, [trendPoints]);
+
+  // 建立過去 24h + 現在的時間槽，不含未來
+  const slots = useMemo(() => {
+    const now = new Date();
+    const currentHour = now.getHours();
+    const items: { hour: number; date: Date; isNow: boolean }[] = [];
+    for (let i = 24; i >= 1; i -= 1) {
+      const d = new Date(now);
+      d.setHours(currentHour - i, 0, 0, 0);
+      items.push({ hour: d.getHours(), date: d, isNow: false });
+    }
+    items.push({ hour: currentHour, date: new Date(now), isNow: true });
+    return items;
+  }, []);
+
+  // 把 API 回傳的資料對齊到時間槽（key：'YYYY-MM-DDTHH'）
+  const pm25ByHour = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const pt of trendPoints) {
+      const hh = pt.t.slice(11, 13);
+      const dateStr = pt.t.slice(0, 10);
+      if (pt.pm25 != null) map.set(`${dateStr}T${hh}`, pt.pm25);
+    }
+    return map;
+  }, [trendPoints]);
+
+  const totalWidth = slots.length * (BAR_W + BAR_GAP) - BAR_GAP + (NOW_BAR_W - BAR_W) + NOW_GAP_LEFT;
+  const nowOffset = 24 * (BAR_W + BAR_GAP) + NOW_GAP_LEFT + NOW_BAR_W / 2;
+
+  const dateLabel = (index: number) => {
+    if (index === 0) return null;
+    const curr = slots[index];
+    const prev = slots[index - 1];
+    if (!curr || !prev || curr.date.getDate() === prev.date.getDate()) return null;
+    return `${curr.date.getMonth() + 1}/${curr.date.getDate()}(${WEEK[curr.date.getDay()]})`;
+  };
+
+  // 無測站行政區
+  if (!sitename && !tydepStationName) {
+    return (
+      <>
+        <div className="trend-heading">
+          <div className="dash-section-label" style={{ marginBottom: 0 }}>
+            <div className="dash-section-dot" />
+            <span>PM<sub style={{ fontSize: '0.75em' }}>2.5</sub> 趨勢</span>
+          </div>
+        </div>
+        <div style={{ padding: '24px 0 8px', color: '#7A9AC0', fontSize: 13, fontWeight: 600, textAlign: 'center' }}>
+          此區無提供監測資料
+        </div>
+      </>
+    );
+  }
+
+  const displayStationName = sitename ?? tydepStationName ?? '';
+
+  const activeSlot = tooltip !== null ? slots[tooltip.index] : null;
+  const activeDateKey = activeSlot
+    ? `${activeSlot.date.getFullYear()}-${String(activeSlot.date.getMonth() + 1).padStart(2, '0')}-${String(activeSlot.date.getDate()).padStart(2, '0')}T${String(activeSlot.hour).padStart(2, '0')}`
+    : null;
+  const activePm25 = activeDateKey ? (pm25ByHour.get(activeDateKey) ?? null) : null;
+
+  return (
+    <>
+      <div className="trend-heading">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="dash-section-label" style={{ marginBottom: 18 }}>
+            <div className="dash-section-dot" />
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 9 }}>
+              <span>
+                PM<sub style={{ fontSize: '0.75em', lineHeight: 0 }}>2.5</sub> 趨勢
+              </span>
+              <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa' }}>{displayStationName}站</span>
+            </div>
+          </div>
+          
+        </div>
+        {isOverflow && (
+          <span className="scroll-hint">
+            <ChevronsRight size={13} />
+            左右滑動查看
+          </span>
+        )}
+      </div>
+
+      {trendLoading ? (
+        <div style={{ padding: '24px 0 8px', display: 'flex', justifyContent: 'center' }}>
+          <LoadingSpinner size={18} label="載入趨勢資料…" />
+        </div>
+      ) : (
+        <div className="trend-scroll" ref={scrollRef} onMouseLeave={() => setTooltip(null)}>
+          <div className="trend-inner" style={{ width: totalWidth }}>
+            <div className="trend-date-row">
+              {slots.map((_, index) => {
+                const label = dateLabel(index);
+                if (!label) return null;
+                return (
+                  <span key={index} className="trend-date-label" style={{ left: index * (BAR_W + BAR_GAP) - 10 }}>
+                    {label}
+                  </span>
+                );
+              })}
+            </div>
+
+            <div className="trend-bars" style={{ gap: BAR_GAP }}>
+              {slots.map((slot, index) => {
+                const dateKey = `${slot.date.getFullYear()}-${String(slot.date.getMonth() + 1).padStart(2, '0')}-${String(slot.date.getDate()).padStart(2, '0')}T${String(slot.hour).padStart(2, '0')}`;
+                const pm25 = pm25ByHour.get(dateKey) ?? null;
+                const ratio = pm25 != null ? pm25Ratio(pm25) : 0;
+                const color = pm25 != null ? getPM25Color(pm25) : '#D9D9D9';
+                const label = dateLabel(index);
+                const isActive = tooltip?.index === index;
+                const barW = slot.isNow ? NOW_BAR_W : BAR_W;
+                return (
+                  <div
+                    key={index}
+                    className="trend-bar-wrap"
+                    style={{
+                      width: slot.isNow ? NOW_BAR_W + NOW_GAP_LEFT : BAR_W,
+                      paddingLeft: slot.isNow ? NOW_GAP_LEFT : 0,
+                    }}
+                    onMouseEnter={e => {
+                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      setTooltip({ index, x: rect.left + rect.width / 2, y: rect.top });
+                    }}
+                  >
+                    {label && <span className="trend-day-line" />}
+                    <span
+                      className={`trend-bar${slot.isNow ? ' trend-bar-now' : ''}`}
+                      style={{
+                        height: Math.max(pm25 != null ? 4 : 2, ratio * MAX_H),
+                        width: barW,
+                        backgroundColor: color,
+                        opacity: pm25 != null ? 1 : 0.35,
+                        borderColor: slot.isNow ? '#93C5FD' : isActive ? 'rgba(255,255,255,0.7)' : 'transparent',
+                        filter: isActive ? 'brightness(1.15)' : undefined,
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="trend-hour-row">
+              {slots.map((slot, index) => {
+                const left = slot.isNow
+                  ? nowOffset - 10
+                  : index * (BAR_W + BAR_GAP) - 5;
+                return (
+                  <span
+                    key={index}
+                    className={`trend-hour${slot.isNow ? ' now' : ''}`}
+                    style={{ left }}
+                  >
+                    {String(slot.hour).padStart(2, '0')}
+                  </span>
+                );
+              })}
+            </div>
+
+            <div className="trend-footer">
+              <span>過去 24h</span>
+              <span className="trend-now-pill" style={{ left: nowOffset }}>NOW</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tooltip !== null && activeSlot !== null && (
+        <div
+          className="trend-tooltip"
+          style={{ left: tooltip.x, top: tooltip.y }}
+        >
+          <span className="trend-tooltip-time">
+            {`${String(activeSlot.date.getMonth() + 1).padStart(2, '0')}/${String(activeSlot.date.getDate()).padStart(2, '0')} ${String(activeSlot.hour).padStart(2, '0')}:00`}
+            {activeSlot.isNow && <em> NOW</em>}
+          </span>
+          {activePm25 != null ? (
+            <strong style={{ color: getPM25Color(activePm25) }}>
+              {activePm25} <small>μg/m³</small>
+            </strong>
+          ) : (
+            <span className="trend-tooltip-nodata">無資料</span>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -545,6 +824,21 @@ function DashboardStyles() {
         line-height: 1;
       }
 
+      .district-time {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        font-size: 15px;
+        font-weight: 700;
+        color: ${C.primary};
+        background: ${C.primaryAlpha};
+        border: 1px solid ${C.primaryBorder};
+        border-radius: 999px;
+        padding: 7px 14px;
+        letter-spacing: 0.3px;
+        white-space: nowrap;
+      }
+
       .dash-divider {
         height: 1px;
         background: rgba(0, 0, 0, 0.06);
@@ -567,9 +861,9 @@ function DashboardStyles() {
         gap: 4px;
         font-size: 12px;
         font-weight: 600;
-        color: ${C.rose};
-        background: ${C.roseLt};
-        border: 1px solid ${C.roseBorder};
+        color: ${C.primary};
+        background: ${C.primaryAlpha};
+        border: 1px solid ${C.primaryBorder};
         border-radius: 10px;
         padding: 4px 10px;
         align-self: flex-end;   
@@ -607,7 +901,7 @@ function DashboardStyles() {
         width: 64px;
         height: 64px;
         border-radius: 32px;
-        background: ${C.roseLt};
+        background: ${C.primaryAlpha};
         display: flex;
         align-items: center;
         justify-content: center;
@@ -680,7 +974,7 @@ function DashboardStyles() {
         grid-template-columns: minmax(220px, 1fr) minmax(430px, 2.2fr);
         gap: 45px;
         align-items: start;
-        margin-top: 50px;
+        margin-top: 30px;
         min-height: 0;
         flex: 0 0 auto;
       }
@@ -714,8 +1008,8 @@ function DashboardStyles() {
         height: 14px;
         flex-shrink: 0;
         border-radius: 2px;
-        background: ${C.rose};
-        box-shadow: 0 0 8px ${C.roseBorder};
+        background: ${C.primary};
+        box-shadow: 0 0 8px ${C.primaryBorder};
       }
 
       .dash-section-label small {
@@ -798,6 +1092,18 @@ function DashboardStyles() {
         font-size: 11px;
         font-weight: 600;
         text-align: center;
+      }
+
+      .aqi-data-source {
+        margin-top: 6px;
+        color: ${C.primary};
+        font-size: 11px;
+        font-weight: 700;
+        text-align: center;
+        background: ${C.primaryAlpha};
+        border: 1px solid ${C.primaryBorder};
+        border-radius: 999px;
+        padding: 3px 10px;
       }
 
       .pollut-grid {
@@ -976,13 +1282,13 @@ function DashboardStyles() {
       }
 
       .insight-card {
-        background: ${C.roseLt};
-        border: 1px solid ${C.roseBorder};
+        background: ${C.primaryAlpha};
+        border: 1px solid ${C.primaryBorder};
       }
 
       .insight-icon {
         background: rgba(72, 149, 236, 0.16);
-        color: ${C.rose};
+        color: ${C.primary};
       }
 
       .insight-copy {
@@ -992,7 +1298,7 @@ function DashboardStyles() {
 
       .insight-copy strong {
         display: block;
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 14px;
         font-weight: 800;
         overflow-wrap: anywhere;
@@ -1009,11 +1315,11 @@ function DashboardStyles() {
 
       .insight-chip {
         flex: 0 0 auto;
-        border: 1px solid ${C.roseBorder};
+        border: 1px solid ${C.primaryBorder};
         border-radius: 999px;
         padding: 5px 11px;
         background: rgba(72, 149, 236, 0.14);
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 13px;
         font-weight: 800;
       }
@@ -1040,11 +1346,11 @@ function DashboardStyles() {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        border: 1px solid ${C.roseBorder};
+        border: 1px solid ${C.primaryBorder};
         border-radius: 999px;
         padding: 4px 10px;
         background: rgba(72, 149, 236, 0.10);
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 11px;
         font-weight: 800;
       }
@@ -1053,11 +1359,13 @@ function DashboardStyles() {
         width: 100%;
         max-width: 100%;
         min-width: 0;
-        flex: 1 1 auto;
+        flex: 0 0 auto;
+        height: auto;
+        min-height: max-content;
         display: flex;
-        align-items: center;
+        align-items: stretch;
         overflow-x: auto;
-        overflow-y: hidden;
+        overflow-y: visible;
         padding: 0 0 8px 0;
         overscroll-behavior-inline: contain;
         -webkit-overflow-scrolling: touch;
@@ -1095,21 +1403,21 @@ function DashboardStyles() {
       .trend-date-label {
         position: absolute;
         top: 0;
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 11px;
         font-weight: 800;
         white-space: nowrap;
       }
 
       .trend-bars {
-        height: 80px;
+        height: 110px;
         display: flex;
         align-items: flex-end;
       }
 
       .trend-bar-wrap {
         position: relative;
-        height: 80px;
+        height: 110px;
         flex-shrink: 0;
         display: flex;
         align-items: flex-end;
@@ -1121,9 +1429,9 @@ function DashboardStyles() {
         bottom: 0;
         left: 50%;
         width: 1.5px;
-        height: 70px;
+        height: 100px;
         transform: translateX(-50%);
-        background: ${C.rose};
+        background: ${C.primary}80;
         z-index: 0;
       }
 
@@ -1133,6 +1441,58 @@ function DashboardStyles() {
         display: block;
         border: 1px solid transparent;
         border-radius: 4px;
+        transition: filter 0.1s ease, border-color 0.1s ease;
+        cursor: default;
+      }
+
+      .trend-tooltip {
+        position: fixed;
+        z-index: 999;
+        transform: translate(-50%, calc(-100% - 10px));
+        background: rgba(255, 255, 255, 0.97);
+        border: 1px solid rgba(72, 149, 236, 0.22);
+        border-radius: 8px;
+        padding: 6px 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        pointer-events: none;
+        white-space: nowrap;
+        box-shadow: 0 4px 16px rgba(72, 149, 236, 0.12);
+      }
+
+      .trend-tooltip-time {
+        font-size: 10px;
+        font-weight: 700;
+        color: rgba(93, 115, 137, 0.75);
+        letter-spacing: 0.3px;
+      }
+
+      .trend-tooltip-time em {
+        font-style: normal;
+        color: ${C.primary};
+        margin-left: 4px;
+      }
+
+      .trend-tooltip strong {
+        font-size: 15px;
+        font-weight: 800;
+        line-height: 1.2;
+      }
+
+      .trend-tooltip strong small {
+        font-size: 10px;
+        font-weight: 600;
+        opacity: 0.6;
+        margin-left: 2px;
+        color: ${C.hint};
+      }
+
+      .trend-tooltip-nodata {
+        font-size: 11px;
+        color: ${C.hint};
+        font-weight: 600;
       }
 
       .trend-hour-row {
@@ -1152,7 +1512,7 @@ function DashboardStyles() {
       }
 
       .trend-hour.now {
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 9px;
         font-weight: 900;
       }
@@ -1176,9 +1536,23 @@ function DashboardStyles() {
       .trend-footer strong {
         position: absolute;
         top: 0;
-        color: ${C.rose};
+        color: ${C.primary};
         font-size: 11px;
         font-weight: 900;
+      }
+
+      .trend-now-pill {
+        position: absolute;
+        top: -1px;
+        transform: translateX(-50%);
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: ${C.primary};
+        color: #fff;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.6px;
+        white-space: nowrap;
       }
 
       @media (max-width: 1280px) {
@@ -1386,11 +1760,11 @@ function DashboardStyles() {
 
         .trend-bars,
         .trend-bar-wrap {
-          height: 55px;
+          height: 80px;
         }
 
         .trend-day-line {
-          height: 50px;
+          height: 76px;
         .trend-heading {
           height: auto;
           min-height: 22px;
@@ -1448,11 +1822,11 @@ function DashboardStyles() {
 
         .trend-bars,
         .trend-bar-wrap {
-          height: 62px;
+          height: 85px;
         }
 
         .trend-day-line {
-          height: 58px;
+          height: 80px;
         }
 
         .trend-footer {
@@ -1463,10 +1837,23 @@ function DashboardStyles() {
   );
 }
 
+function useCurrentTime() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}/${pad(now.getMonth() + 1)}/${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
 export default function DashboardPage() {
   const [district, setDistrict] = useState('中壢區');
+  const currentTime = useCurrentTime();
   const [allStations, setAllStations] = useState<MoeStationData[]>([]);
   const [moeLoading, setMoeLoading] = useState(true);
+  const [tydepAirCards, setTydepAirCards] = useState<TydepAirCard[]>([]);
+  const [tydepLatestAt, setTydepLatestAt] = useState<string | null>(null);
   const [currentWeather, setCurrentWeather] = useState<CurrentWeatherData | null>(null);
   const [forecast, setForecast] = useState<ForecastDay[] | null>(null);
   const [past1hrRain, setPast1hrRain] = useState<string | null>(null);
@@ -1497,12 +1884,25 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    fetchTydepLatest()
+      .then((data) => {
+        setTydepAirCards(data.airData ?? []);
+        // 只有超過 2 小時未更新才記錄，提示用（正常時不顯示）
+        const latest = data.latestAt
+          ? new Date(`${data.latestAt.replace(' ', 'T')}:00+08:00`).getTime()
+          : NaN;
+        setTydepLatestAt(!isNaN(latest) && Date.now() - latest > 2 * 3600_000 ? data.latestAt ?? null : null);
+      })
+      .catch(() => setTydepAirCards([]));
+  }, []);
+
+  useEffect(() => {
     setWeatherLoading(true);
     setWeatherError(false);
     fetch(`${API_BASE}/cwa?district=${encodeURIComponent(district)}`)
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(({ data: { current, forecast, past1hrRain }, isFallback }) => {
-        if (isFallback) return;   // 假資料不顯示，維持 null → 顯示「目前無資料」
+        if (isFallback) return;   // 假資料不顯示，維持 null → 顯示「此區無提供監測資料」
         setCurrentWeather(current);
         setForecast(forecast);
         setPast1hrRain(past1hrRain);
@@ -1512,26 +1912,59 @@ export default function DashboardPage() {
   }, [district]);
 
   const remoteMetrics = useMemo(() => {
-    if (!allStations.length) return null;
-
-    const sitename = Object.entries(EPA_STATION_TO_DISTRICT)
+    // 1. 優先用環境部 EPA 測站（有官方 AQI）
+    const epaSitename = Object.entries(EPA_STATION_TO_DISTRICT)
       .find(([, d]) => d === district)?.[0];
-    if (!sitename) return null;
+    if (epaSitename) {
+      const station = allStations.find((s) => s.sitename === epaSitename);
+      if (station) {
+        // datacreationdate 格式：'YYYY-MM-DD HH:mm:ss' 或 'YYYY/MM/DD HH:mm:ss'
+        let dataTime: string | null = null;
+        if (station.datacreationdate) {
+          const d = new Date(station.datacreationdate.replace(' ', 'T').replace(/\//g, '-') + '+08:00');
+          if (!isNaN(d.getTime())) {
+            const pad = (n: number) => String(n).padStart(2, '0');
+            dataTime = `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+          }
+        }
+        return {
+          district,
+          source: 'epa' as const,
+          dataTime,
+          aqi:  station.aqi,
+          pm25: station.pm25,
+          pm10: station.pm10,
+          o3:   station.o3,
+          no2:  station.no2,
+          so2:  station.so2,
+          co:   station.co,
+        };
+      }
+    }
 
-    const station = allStations.find((s) => s.sitename === sitename);
-    if (!station) return null;
+    // 2. Fallback：TYDEP 測站（龜山區→華亞、蘆竹區→新興國小；AQI 由後端推算）
+    const tydepSitename = Object.entries(TYDEP_STATION_TO_DISTRICT)
+      .find(([, d]) => d === district)?.[0];
+    if (tydepSitename) {
+      const card = tydepAirCards.find((c) => c.station === tydepSitename);
+      if (card) {
+        return {
+          district,
+          source: 'tydep' as const,
+          dataTime: card.time,
+          aqi:  card.aqi,
+          pm25: card.pm25,
+          pm10: card.pm10,
+          o3:   card.o3,
+          no2:  card.no2,
+          so2:  card.so2,
+          co:   card.co,
+        };
+      }
+    }
 
-    return {
-      district,
-      aqi:  station.aqi,
-      pm25: station.pm25,
-      pm10: station.pm10,
-      o3:   station.o3,
-      no2:  station.no2,
-      so2:  station.so2,
-      co:   station.co,
-    };
-  }, [district, allStations]);
+    return null;
+  }, [district, allStations, tydepAirCards]);
 
   const live = remoteMetrics?.district === district ? remoteMetrics : null;
   const aqi  = live?.aqi  ?? null;
@@ -1541,8 +1974,10 @@ export default function DashboardPage() {
   const so2  = live?.so2  ?? null;
   const co   = live?.co   ?? null;
   const pm10 = live?.pm10 ?? null;
-  const activity = getActivityInfo(aqi ?? 0);
-  const ActivityIcon = activity.icon;
+  const liveSource = live?.source ?? null;    // 'epa' | 'tydep' | null
+  const liveDataTime = live?.dataTime ?? null; // 資料時間（僅 TYDEP fallback 時非 null）
+  const activity = aqi !== null ? getActivityInfo(aqi) : null;
+  const ActivityIcon = activity?.icon ?? null;
 
   const weatherOverlay: WeatherOverlay | null = currentWeather
     ? {
@@ -1595,6 +2030,7 @@ export default function DashboardPage() {
           <header className="district-heading">
             <MapPin size={31} strokeWidth={2.3} />
             <h1>{district}</h1>
+            <span className="district-time">{currentTime}</span>
           </header>
 
           <div className="dash-divider" />
@@ -1611,10 +2047,22 @@ export default function DashboardPage() {
                     <div className="aqi-block">
                       <AQIGauge key={`aqi-${district}-${aqi}`} aqi={aqi} animationKey={`${district}-${aqi}`} />
                       <span className="aqi-hint">數值越低，空氣品質越好</span>
+                      {liveSource === 'epa' && (
+                        <span className="aqi-data-source">
+                          環境部測站
+                          {liveDataTime && <> · {liveDataTime}</>}
+                        </span>
+                      )}
+                      {liveSource === 'tydep' && (
+                        <span className="aqi-data-source">
+                          桃園市環保局測站
+                          {liveDataTime && <> · 資料時間：{liveDataTime}</>}
+                        </span>
+                      )}
                     </div>
                   ) : (
                     <div className="aqi-block" style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600, padding: '24px 0', textAlign: 'center' }}>
-                      {moeLoading ? <LoadingSpinner size={22} label="載入中…" /> : '目前無資料'}
+                      {moeLoading ? <LoadingSpinner size={22} label="載入中…" /> : '此區無提供監測資料'}
                     </div>
                   )}
                 </div>
@@ -1643,7 +2091,7 @@ export default function DashboardPage() {
                           color={getPM25Color(pm25)}
                           animationKey={`${district}-pm25-${pm25}`}
                         />
-                        <span className="pollut-cell-ref">參考值 15.4 μg/m³</span>
+                        <span className="pollut-cell-ref">參考值 12.5 μg/m³，24小時平均值</span>
                       </>
                     ) : (
                       <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
@@ -1666,7 +2114,7 @@ export default function DashboardPage() {
                           color={getO3Color(o3)}
                           animationKey={`${district}-o3-${o3}`}
                         />
-                        <span className="pollut-cell-ref">參考值 54 ppb</span>
+                        <span className="pollut-cell-ref">參考值 54 ppb，8小時平均值</span>
                       </>
                     ) : (
                       <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
@@ -1681,7 +2129,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="pollut-cell-value pollut-cell-value-sm">
                       {no2 !== null ? (
-                        <><span style={{ color: C.rose }}>{no2}</span><small>ppb</small></>
+                        <><span style={{ color: C.primary }}>{no2}</span><small>ppb</small></>
                       ) : (
                         <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
@@ -1694,7 +2142,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="pollut-cell-value pollut-cell-value-sm">
                       {so2 !== null ? (
-                        <><span style={{ color: C.rose }}>{so2}</span><small>ppb</small></>
+                        <><span style={{ color: C.primary }}>{so2}</span><small>ppb</small></>
                       ) : (
                         <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
@@ -1707,7 +2155,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="pollut-cell-value pollut-cell-value-sm">
                       {co !== null ? (
-                        <><span style={{ color: C.rose }}>{co.toFixed(2)}</span><small>ppm</small></>
+                        <><span style={{ color: C.primary }}>{co.toFixed(2)}</span><small>ppm</small></>
                       ) : (
                         <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
@@ -1720,7 +2168,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="pollut-cell-value pollut-cell-value-sm">
                       {pm10 !== null ? (
-                        <><span style={{ color: C.rose }}>{pm10}</span><small>μg/m³</small></>
+                        <><span style={{ color: C.primary }}>{pm10}</span><small>μg/m³</small></>
                       ) : (
                         <span style={{ color: '#7A9AC0', fontSize: 13, fontWeight: 600 }}>—</span>
                       )}
@@ -1734,29 +2182,24 @@ export default function DashboardPage() {
           <div className="dashboard-lower-row">
             <div>
               <SecLabel title="活動建議" />
-              <div className="advice-card" style={{ backgroundColor: `${activity.color}18`, border: `1px solid ${activity.color}55` }}>
-                <span className="advice-icon" style={{ backgroundColor: `${activity.color}28`, borderColor: `${activity.color}88` }}>
-                  <ActivityIcon size={18} color={activity.color} />
-                </span>
-                <p>{activity.advice}</p>
-              </div>
+              {activity && ActivityIcon ? (
+                <div className="advice-card" style={{ backgroundColor: `${activity.color}18`, border: `1px solid ${activity.color}55` }}>
+                  <span className="advice-icon" style={{ backgroundColor: `${activity.color}28`, borderColor: `${activity.color}88` }}>
+                    <ActivityIcon size={18} color={activity.color} />
+                  </span>
+                  <p>{activity.advice}</p>
+                </div>
+              ) : (
+                <div className="advice-card" style={{ backgroundColor: 'rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.08)' }}>
+                  <p style={{ color: '#7A9AC0' }}>
+                    {moeLoading ? '載入中…' : '此區無提供監測資料'}
+                  </p>
+                </div>
+              )}
             </div>
 
             <section className="trend-section">
-              <div className="trend-heading">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <div className="dash-section-label" style={{ marginBottom: 0 }}>
-                    <div className="dash-section-dot" />
-                    <span>PM<sub style={{ fontSize: '0.75em' }}>2.5</sub> 趨勢</span>
-                  </div>
-                  <span style={{ fontSize: 10, fontWeight: 600, color: '#aaa', fontStyle: 'italic' }}>mock data</span>
-                </div>
-                <span className="scroll-hint">
-                  <ChevronsRight size={13} />
-                  左右滑動查看
-                </span>
-              </div>
-              <TrendBars />
+              <TrendBars district={district} />
             </section>
           </div>
 

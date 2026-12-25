@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronLeft, Wind, FlaskConical, Microscope, Calendar, Atom, Map, Radio, Droplets, Plane, ScanLine } from 'lucide-react';
+import { ChevronLeft, Wind, FlaskConical, Microscope, Calendar, Atom, Map, Radio, Droplets, Plane, ScanLine, BookOpen } from 'lucide-react';
 import { fetchIOPs, type IOPSummary } from '@/lib/iopApi';
 import { fetchStations, type StationInfo } from '@/lib/windLidarApi';import IOPWindLidar from './IOPWindLidar';
 import IOPVocsTable from './IOPVocsTable';
@@ -21,16 +21,14 @@ import IOPSpatialPM25 from './IOPSpatialPM25';
 import IOPUASView from './IOPUASView';
 import IOPMpl from './IOPMpl';
 
+import { C as _C } from '@shared/constants/theme';
+// primaryAlpha / primaryBorder / glass / glassShadow 與全站標準不同，保留覆寫
 const C = {
-  rose:        '#4895EC',
-  roseAlpha:   'rgba(72,149,236,0.10)',
-  roseBorder:  'rgba(72,149,236,0.28)',
-  glass:       'rgba(255,255,255,0.90)',
-  glassBorder: 'rgba(255,255,255,0.72)',
-  glassShadow: '0 4px 20px rgba(30,58,95,0.12)',
-  text:        '#0F1D3A',
-  muted:       '#4A6080',
-  hint:        '#7A9AC0',
+  ..._C,
+  primaryAlpha:  'rgba(72,149,236,0.10)',
+  primaryBorder: 'rgba(72,149,236,0.28)',
+  glass:         'rgba(255,255,255,0.90)',
+  glassShadow:   '0 4px 20px rgba(30,58,95,0.12)',
 };
 
 const MONTH_ZH = [
@@ -86,7 +84,7 @@ function IOPCard({
         gap: 0,
         padding: 0,
         background: hovered ? 'rgba(72,149,236,0.04)' : '#fff',
-        border: `2px solid ${hovered ? C.rose : C.roseBorder}`,
+        border: `2px solid ${hovered ? C.primary : C.primaryBorder}`,
         borderRadius: 20,
         boxShadow: hovered
           ? '0 10px 36px rgba(72,149,236,0.20)'
@@ -104,7 +102,7 @@ function IOPCard({
       <div
         style={{
           width: 6,
-          background: C.rose,
+          background: C.primary,
           flexShrink: 0,
           borderRadius: '18px 0 0 18px',
           opacity: hovered ? 1 : 0.45,
@@ -120,22 +118,22 @@ function IOPCard({
           <div
             style={{
               width: 44, height: 44, borderRadius: 12, flexShrink: 0,
-              background: hovered ? C.rose : C.roseAlpha,
-              border: `1.5px solid ${hovered ? C.rose : C.roseBorder}`,
+              background: hovered ? C.primary : C.primaryAlpha,
+              border: `1.5px solid ${hovered ? C.primary : C.primaryBorder}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               transition: 'all 0.22s',
             }}
           >
             <span style={{
               fontSize: 11, fontWeight: 900,
-              color: hovered ? '#fff' : C.rose,
+              color: hovered ? '#fff' : C.primary,
               letterSpacing: '-0.3px',
             }}>
               IOP{iopNum}
             </span>
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 17, fontWeight: 900, color: hovered ? C.rose : C.text, transition: 'color 0.2s' }}>
+            <div style={{ fontSize: 17, fontWeight: 900, color: hovered ? C.primary : C.text, transition: 'color 0.2s' }}>
               {iop.iop_name}
             </div>
             <div style={{ fontSize: 12, color: C.hint, fontWeight: 500, marginTop: 2 }}>
@@ -147,15 +145,15 @@ function IOPCard({
         {/* 第二行：日期 + 天數 */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Calendar size={13} strokeWidth={2} color={C.hint} style={{ flexShrink: 0 }} />
-          <span style={{ fontSize: 14, fontWeight: 800, color: hovered ? C.rose : C.muted, transition: 'color 0.2s' }}>
+          <span style={{ fontSize: 14, fontWeight: 800, color: hovered ? C.primary : C.muted, transition: 'color 0.2s' }}>
             {startZH} – {endZH}
           </span>
           <span
             style={{
               padding: '2px 9px', borderRadius: 999,
-              background: hovered ? C.roseAlpha : 'rgba(72,149,236,0.06)',
-              fontSize: 11, fontWeight: 700, color: C.rose,
-              border: `1px solid ${hovered ? C.roseBorder : 'transparent'}`,
+              background: hovered ? C.primaryAlpha : 'rgba(72,149,236,0.06)',
+              fontSize: 11, fontWeight: 700, color: C.primary,
+              border: `1px solid ${hovered ? C.primaryBorder : 'transparent'}`,
               transition: 'all 0.2s',
             }}
           >
@@ -167,21 +165,21 @@ function IOPCard({
         <div className="iop-stat-grid">
           {/* PM2.5 空間推估（名稱與分頁標籤一致） */}
           <StatCell
-            icon={<Map size={13} strokeWidth={2} color={C.rose} />}
+            icon={<Map size={13} strokeWidth={2} color={C.primary} />}
             label={<>PM<sub style={{ fontSize: '0.72em' }}>2.5</sub> 空間推估</>}
             value={spatialDays > 0 ? `${spatialDays} 天` : '—'}
             hovered={hovered}
           />
           {/* 風光達資料天數（名稱與分頁標籤一致） */}
           <StatCell
-            icon={<Wind size={13} strokeWidth={2} color={C.rose} />}
+            icon={<Wind size={13} strokeWidth={2} color={C.primary} />}
             label="Wind Lidar 風光達"
             value={windDays > 0 ? `${windDays} 天` : '—'}
             hovered={hovered}
           />
           {/* VOCs 採樣（觸發＋無人機，名稱與分頁標籤一致） */}
           <StatCell
-            icon={<FlaskConical size={13} strokeWidth={2} color={C.rose} />}
+            icon={<FlaskConical size={13} strokeWidth={2} color={C.primary} />}
             label="VOCs 採樣"
             value={iop.trigger_samples + iop.uav_samples > 0
               ? `${iop.trigger_samples + iop.uav_samples} 罐`
@@ -190,21 +188,21 @@ function IOPCard({
           />
           {/* 氣膠化學 */}
           <StatCell
-            icon={<Atom size={13} strokeWidth={2} color={C.rose} />}
+            icon={<Atom size={13} strokeWidth={2} color={C.primary} />}
             label="氣膠化學"
             value={iop.aerosol_samples > 0 ? `${iop.aerosol_samples} 筆` : '—'}
             hovered={hovered}
           />
           {/* 微型感測器 */}
           <StatCell
-            icon={<Radio size={13} strokeWidth={2} color={C.rose} />}
+            icon={<Radio size={13} strokeWidth={2} color={C.primary} />}
             label="微型感測器"
             value={lcsSites > 0 ? `${lcsSites} 站` : '—'}
             hovered={hovered}
           />
           {/* 大氣汞 */}
           <StatCell
-            icon={<Droplets size={13} strokeWidth={2} color={C.rose} />}
+            icon={<Droplets size={13} strokeWidth={2} color={C.primary} />}
             label="大氣汞"
             value={hgSamples > 0 ? `${hgSamples} 筆` : '—'}
             hovered={hovered}
@@ -242,7 +240,7 @@ function IOPCard({
             style={{
               marginLeft: 'auto',
               fontSize: 12, fontWeight: 700,
-              color: hovered ? C.rose : C.hint,
+              color: hovered ? C.primary : C.hint,
               transition: 'color 0.2s, transform 0.2s',
               transform: hovered ? 'translateX(3px)' : 'none',
             }}
@@ -275,7 +273,7 @@ function StatCell({
         padding: '10px 14px',
         borderRadius: 12,
         background: hovered ? 'rgba(72,149,236,0.07)' : 'rgba(72,149,236,0.04)',
-        border: `1px solid ${hovered ? C.roseBorder : 'transparent'}`,
+        border: `1px solid ${hovered ? C.primaryBorder : 'transparent'}`,
         transition: 'all 0.2s',
         minWidth: 0,
       }}
@@ -335,7 +333,7 @@ function IOPSubTabBar({
         display: 'flex', gap: 6, padding: '5px',
         background: 'rgba(255,255,255,0.70)',
         borderRadius: 999,
-        border: `1px solid ${C.roseBorder}`,
+        border: `1px solid ${C.primaryBorder}`,
         boxShadow: C.glassShadow,
         width: 'fit-content',
         maxWidth: '100%',
@@ -354,7 +352,7 @@ function IOPSubTabBar({
               cursor: 'pointer', fontSize: 12,
               fontWeight: isActive ? 800 : 600,
               color: isActive ? '#fff' : C.muted,
-              background: isActive ? C.rose : 'transparent',
+              background: isActive ? C.primary : 'transparent',
               boxShadow: isActive ? '0 2px 10px rgba(72,149,236,0.30)' : 'none',
               transition: 'all 0.18s', fontFamily: 'inherit',
             }}
@@ -410,6 +408,7 @@ export default function IOPView({ onDetailChange }: { onDetailChange?: (open: bo
 
 function IOPViewInner({ onDetailChange }: { onDetailChange?: (open: boolean) => void }) {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const [iops, setIops]               = useState<IOPSummary[]>([]);
   const [stations, setStations]       = useState<StationInfo[]>([]);
   const [selectedIop, setSelectedIop] = useState<IOPSummary | null>(null);
@@ -517,18 +516,79 @@ function IOPViewInner({ onDetailChange }: { onDetailChange?: (open: boolean) => 
           <div
             style={{
               width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-              background: C.roseAlpha, border: `1px solid ${C.roseBorder}`,
+              background: C.primaryAlpha, border: `1px solid ${C.primaryBorder}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}
           >
-            <Microscope size={20} color={C.rose} strokeWidth={2} />
+            <Microscope size={20} color={C.primary} strokeWidth={2} />
           </div>
           <div>
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: C.rose, lineHeight: 1.2 }}>
+            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: C.primary, lineHeight: 1.2 }}>
               IOP 密集觀測
             </h1>
           </div>
+          <button
+            className="iop-instruments-btn"
+            onClick={() => router.push('/instruments?from=events')}
+            title="查看介紹 →"
+          >
+            <span className="iop-instruments-btn-label">儀器介紹？</span>
+            <span className="iop-instruments-btn-hover-text">查看介紹 →</span>
+          </button>
         </div>
+
+        <style>{`
+          .iop-instruments-btn {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 11px;
+            border-radius: 999px;
+            border: 1.5px solid ${C.primaryBorder};
+            background: rgba(255,255,255,0.80);
+            color: ${C.muted};
+            font-size: 11px;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            white-space: nowrap;
+            overflow: hidden;
+            transition: color 0.22s, border-color 0.22s, background 0.22s, box-shadow 0.22s;
+            box-shadow: 0 1px 6px rgba(72,149,236,0.10);
+            flex-shrink: 0;
+          }
+          .iop-instruments-btn-label {
+            transition: opacity 0.2s, transform 0.2s;
+          }
+          .iop-instruments-btn-hover-text {
+            position: absolute;
+            left: 50%; top: 50%;
+            transform: translate(-50%, -50%) translateY(6px);
+            opacity: 0;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+            pointer-events: none;
+            transition: opacity 0.2s, transform 0.2s;
+          }
+          .iop-instruments-btn:hover {
+            background: ${C.primary};
+            border-color: ${C.primary};
+            color: #fff;
+            box-shadow: 0 3px 14px rgba(72,149,236,0.35);
+          }
+          .iop-instruments-btn:hover .iop-instruments-btn-label {
+            opacity: 0;
+            transform: translateY(-6px);
+          }
+          .iop-instruments-btn:hover .iop-instruments-btn-hover-text {
+            opacity: 1;
+            transform: translate(-50%, -50%) translateY(0);
+          }
+          .iop-instruments-btn:active { transform: scale(0.96); }
+        `}</style>
 
         {/* IOP 卡片（一行兩欄，橫向；小螢幕單欄）*/}
         <div className="iop-card-grid">
@@ -583,7 +643,7 @@ function IOPViewInner({ onDetailChange }: { onDetailChange?: (open: boolean) => 
             style={{
               display: 'flex', alignItems: 'center', gap: 6,
               padding: '8px 16px', borderRadius: 999,
-              border: `1px solid ${C.roseBorder}`,
+              border: `1px solid ${C.primaryBorder}`,
               background: '#fff',
               color: C.muted, fontSize: 12, fontWeight: 700,
               cursor: 'pointer', fontFamily: 'inherit',
@@ -600,14 +660,14 @@ function IOPViewInner({ onDetailChange }: { onDetailChange?: (open: boolean) => 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <h1 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: C.rose, lineHeight: 1.2 }}>
+                <h1 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: C.primary, lineHeight: 1.2 }}>
                   {selectedIop.iop_name}
                 </h1>
                 <span
                   style={{
                     fontSize: 12, fontWeight: 700, color: C.hint,
                     padding: '3px 10px', borderRadius: 999,
-                    background: C.roseAlpha, border: `1px solid ${C.roseBorder}`,
+                    background: C.primaryAlpha, border: `1px solid ${C.primaryBorder}`,
                     whiteSpace: 'nowrap',
                   }}
                 >

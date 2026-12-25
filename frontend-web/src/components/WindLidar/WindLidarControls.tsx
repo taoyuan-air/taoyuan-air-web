@@ -3,17 +3,16 @@
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PanelKey, StationInfo } from '@/lib/windLidarApi';
+import { C as _C } from '@shared/constants/theme';
 
-// ── Design tokens（與 events/page.tsx 一致） ──────────────────────────────────
+// ── Design tokens ────────────────────────────────────────────────────────────
+// glass / glassShadow 與全站標準不同（此元件更不透明、陰影略大），保留覆寫
 const C = {
-  rose:       '#4895EC',
-  roseAlpha:  'rgba(72,149,236,0.10)',
-  roseBorder: 'rgba(72,149,236,0.28)',
-  glass:      'rgba(255,255,255,0.90)',
-  glassShadow:'0 4px 20px rgba(30,58,95,0.12)',
-  text:       '#0F1D3A',
-  muted:      '#4A6080',
-  hint:       '#7A9AC0',
+  ..._C,
+  primaryAlpha:  'rgba(72,149,236,0.10)',
+  primaryBorder: 'rgba(72,149,236,0.28)',
+  glass:         'rgba(255,255,255,0.90)',
+  glassShadow:   '0 4px 20px rgba(30,58,95,0.12)',
 };
 
 // ── 面板中文標籤 ──────────────────────────────────────────────────────────────
@@ -67,9 +66,9 @@ function StationDropdown({
           display: 'flex', alignItems: 'center', gap: 8,
           padding: '8px 16px', borderRadius: 999, cursor: disabled ? 'not-allowed' : 'pointer',
           background: C.glass,
-          border: `1px solid ${C.roseBorder}`,
+          border: `1px solid ${C.primaryBorder}`,
           boxShadow: C.glassShadow,
-          fontSize: 13, fontWeight: 700, color: C.rose,
+          fontSize: 13, fontWeight: 700, color: C.primary,
           opacity: disabled ? 0.6 : 1,
           transition: 'all 0.15s',
         }}
@@ -88,7 +87,7 @@ function StationDropdown({
           style={{
             position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 400,
             background: '#fff',
-            border: `1px solid ${C.roseBorder}`,
+            border: `1px solid ${C.primaryBorder}`,
             borderRadius: 12, boxShadow: '0 8px 32px rgba(30,58,95,0.18)',
             minWidth: 180, overflow: 'hidden',
           }}
@@ -102,8 +101,8 @@ function StationDropdown({
                 padding: '10px 16px',
                 border: 'none', cursor: 'pointer',
                 fontSize: 13, fontWeight: selected === s.station ? 700 : 500,
-                color: selected === s.station ? C.rose : C.text,
-                background: selected === s.station ? C.roseAlpha : 'transparent',
+                color: selected === s.station ? C.primary : C.text,
+                background: selected === s.station ? C.primaryAlpha : 'transparent',
                 borderBottom: i < stations.length - 1 ? '1px solid rgba(30,58,95,0.08)' : 'none',
               }}
             >
@@ -205,9 +204,9 @@ function DateCalendar({
           padding: '8px 16px', borderRadius: 999,
           cursor: disabled ? 'not-allowed' : 'pointer',
           background: C.glass,
-          border: `1px solid ${C.roseBorder}`,
+          border: `1px solid ${C.primaryBorder}`,
           boxShadow: C.glassShadow,
-          fontSize: 13, fontWeight: 700, color: C.rose,
+          fontSize: 13, fontWeight: 700, color: C.primary,
           opacity: disabled ? 0.6 : 1,
           transition: 'all 0.15s',
           minWidth: 130,
@@ -228,7 +227,7 @@ function DateCalendar({
           style={{
             position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 400,
             background: '#fff',
-            border: `1px solid ${C.roseBorder}`,
+            border: `1px solid ${C.primaryBorder}`,
             borderRadius: 14,
             boxShadow: '0 8px 32px rgba(30,58,95,0.18)',
             padding: '14px 16px 16px',
@@ -245,9 +244,9 @@ function DateCalendar({
               disabled={!canPrev}
               style={{
                 width: 28, height: 28, borderRadius: 8,
-                border: `1px solid ${canPrev ? C.roseBorder : 'rgba(30,58,95,0.12)'}`,
+                border: `1px solid ${canPrev ? C.primaryBorder : 'rgba(30,58,95,0.12)'}`,
                 background: 'transparent',
-                color: canPrev ? C.rose : C.hint,
+                color: canPrev ? C.primary : C.hint,
                 cursor: canPrev ? 'pointer' : 'default',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 transition: 'all 0.15s', flexShrink: 0,
@@ -266,9 +265,9 @@ function DateCalendar({
               disabled={!canNext}
               style={{
                 width: 28, height: 28, borderRadius: 8,
-                border: `1px solid ${canNext ? C.roseBorder : 'rgba(30,58,95,0.12)'}`,
+                border: `1px solid ${canNext ? C.primaryBorder : 'rgba(30,58,95,0.12)'}`,
                 background: 'transparent',
-                color: canNext ? C.rose : C.hint,
+                color: canNext ? C.primary : C.hint,
                 cursor: canNext ? 'pointer' : 'default',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 transition: 'all 0.15s', flexShrink: 0,
@@ -322,9 +321,9 @@ function DateCalendar({
                     width: '100%', aspectRatio: '1',
                     borderRadius: 8,
                     border: isSelected
-                      ? `1.5px solid ${C.rose}`
+                      ? `1.5px solid ${C.primary}`
                       : '1.5px solid transparent',
-                    background: isSelected ? C.rose : 'transparent',
+                    background: isSelected ? C.primary : 'transparent',
                     color: isSelected
                       ? '#fff'
                       : hasData ? C.text : 'rgba(180,160,170,0.45)',
@@ -337,7 +336,7 @@ function DateCalendar({
                   }}
                   onMouseEnter={(e) => {
                     if (hasData && !isSelected) {
-                      (e.currentTarget as HTMLButtonElement).style.background = C.roseAlpha;
+                      (e.currentTarget as HTMLButtonElement).style.background = C.primaryAlpha;
                     }
                   }}
                   onMouseLeave={(e) => {
@@ -355,7 +354,7 @@ function DateCalendar({
                       position: 'absolute', bottom: 3, left: '50%',
                       transform: 'translateX(-50%)',
                       width: 4, height: 4, borderRadius: '50%',
-                      background: C.rose,
+                      background: C.primary,
                       opacity: 0.6,
                     }} />
                   )}
@@ -437,9 +436,9 @@ export default function WindLidarControls({
                 style={{
                   padding: '5px 12px',
                   borderRadius: 999,
-                  border: `1.5px solid ${active ? C.rose : C.roseBorder}`,
-                  background: active ? C.rose : 'transparent',
-                  color: active ? '#fff' : C.rose,
+                  border: `1.5px solid ${active ? C.primary : C.primaryBorder}`,
+                  background: active ? C.primary : 'transparent',
+                  color: active ? '#fff' : C.primary,
                   fontSize: 12, fontWeight: 700, cursor: 'pointer',
                   transition: 'all 0.15s',
                 }}
@@ -468,9 +467,9 @@ export default function WindLidarControls({
                   display: 'flex', alignItems: 'center', gap: 6,
                   padding: '5px 12px',
                   borderRadius: 999,
-                  border: `1.5px solid ${active ? C.rose : C.roseBorder}`,
-                  background: active ? C.roseAlpha : 'transparent',
-                  color: active ? C.rose : C.muted,
+                  border: `1.5px solid ${active ? C.primary : C.primaryBorder}`,
+                  background: active ? C.primaryAlpha : 'transparent',
+                  color: active ? C.primary : C.muted,
                   fontSize: 12, fontWeight: active ? 700 : 500,
                   cursor: 'pointer',
                   transition: 'all 0.15s',
@@ -480,7 +479,7 @@ export default function WindLidarControls({
                 {/* 小圓點指示 */}
                 <span style={{
                   width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
-                  background: active ? C.rose : 'rgba(30,58,95,0.4)',
+                  background: active ? C.primary : 'rgba(30,58,95,0.4)',
                 }} />
                 {PANEL_LABELS[key]}
               </button>

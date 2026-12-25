@@ -17,15 +17,14 @@ import { fetchPlotData, type PanelKey, type PlotData, type StationInfo } from '@
 
 const WindLidarPanel = dynamic(() => import('@/components/WindLidar/WindLidarPanel'), { ssr: false });
 
+import { C as _C } from '@shared/constants/theme';
+// primaryAlpha / primaryBorder / glass / glassShadow 與全站標準不同，保留覆寫
 const C = {
-  rose:        '#4895EC',
-  roseAlpha:   'rgba(72,149,236,0.10)',
-  roseBorder:  'rgba(72,149,236,0.28)',
-  glass:       'rgba(255,255,255,0.90)',
-  glassShadow: '0 4px 20px rgba(30,58,95,0.12)',
-  muted:       '#4A6080',
-  hint:        '#7A9AC0',
-  text:        '#0F1D3A',
+  ..._C,
+  primaryAlpha:  'rgba(72,149,236,0.10)',
+  primaryBorder: 'rgba(72,149,236,0.28)',
+  glass:         'rgba(255,255,255,0.90)',
+  glassShadow:   '0 4px 20px rgba(30,58,95,0.12)',
 };
 
 interface PanelConfig {
@@ -182,7 +181,7 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
       >
         {/* 第一行：測站資訊 + 高度上限 + 儀器介紹按鈕 */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ fontSize: 14, color: C.rose, fontWeight: 800 }}>
+          <div style={{ fontSize: 14, color: C.primary, fontWeight: 800 }}>
             {stationInfo ? `測站：${stationInfo.station}` : '載入中…'}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -198,9 +197,9 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
                       onClick={() => setHeightMax(h)}
                       style={{
                         padding: '5px 11px', borderRadius: 999,
-                        border: `1.5px solid ${isActive ? C.rose : C.roseBorder}`,
-                        background: isActive ? C.rose : 'transparent',
-                        color: isActive ? '#fff' : C.rose,
+                        border: `1.5px solid ${isActive ? C.primary : C.primaryBorder}`,
+                        background: isActive ? C.primary : 'transparent',
+                        color: isActive ? '#fff' : C.primary,
                         fontSize: 12, fontWeight: 700, cursor: 'pointer',
                         fontFamily: 'inherit', transition: 'all 0.15s',
                       }}
@@ -310,7 +309,7 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
           gap: 6px;
           padding: 6px 14px;
           border-radius: 999px;
-          border: 1.5px solid ${C.roseBorder};
+          border: 1.5px solid ${C.primaryBorder};
           background: rgba(255,255,255,0.80);
           color: ${C.muted};
           font-size: 12px;
@@ -339,8 +338,8 @@ export default function IOPWindLidar({ stationInfo, iopId, iopStart, iopEnd }: I
           transition: opacity 0.2s, transform 0.2s;
         }
         .iop-instrument-info-btn:hover {
-          background: ${C.rose};
-          border-color: ${C.rose};
+          background: ${C.primary};
+          border-color: ${C.primary};
           color: #fff;
           box-shadow: 0 3px 14px rgba(72,149,236,0.35);
         }

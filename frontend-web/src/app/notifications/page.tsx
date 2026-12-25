@@ -6,12 +6,12 @@ import {
   RefreshCw, ShieldAlert, Wind,
 } from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { C as _C } from '@shared/constants/theme';
 
 /* ─── Design tokens ──────────────────────────────────────────── */
+// coral / sage / lavender 是通知頁專屬的分類顏色
 const C = {
-  primary:        '#4895EC',
-  primaryAlpha:   'rgba(72,149,236,0.12)',
-  primaryBorder:  'rgba(72,149,236,0.30)',
+  ..._C,
   coral:          '#C4614A',
   coralAlpha:     'rgba(196,97,74,0.12)',
   coralBorder:    'rgba(196,97,74,0.28)',
@@ -21,12 +21,6 @@ const C = {
   lavender:       '#7878A8',
   lavenderAlpha:  'rgba(120,120,168,0.12)',
   lavenderBorder: 'rgba(120,120,168,0.28)',
-  glass:          'rgba(255,255,255,0.52)',
-  glassBorder:    'rgba(255,255,255,0.72)',
-  glassShadow:    '0 4px 16px rgba(30,58,95,0.10)',
-  text:           '#0F1D3A',
-  muted:          '#4A6080',
-  hint:           '#7A9AC0',
 };
 
 const card: React.CSSProperties = {
