@@ -3,8 +3,8 @@
 氣象署（CWA）即時觀測入庫腳本：每小時存一筆，累積成「過去 24 小時」。
 
 為什麼需要：
-  氣象署開放資料的「現在天氣觀測」(O-A0001-001) 每次只回傳最新一筆，
-  沒有可查過去逐時觀測的 API；cwa_hourly_data 原本靠 CODiS 檔案每月匯入，
+  氣象署開放資料 O-A0001-001 提供各測站逐時資料；此腳本只讀每次回應，
+  不處理過去資料或中斷期間的回補。cwa_hourly_data 原本靠 CODiS 檔案每月匯入，
   沒有近期資料。測站列表的 24 小時時序圖（/api/explorer/timeseries）
   從 cwa_hourly_data 讀過去資料，所以由本腳本每小時補進去。
 
@@ -32,6 +32,7 @@
 
 import argparse
 import json
+import math
 import os
 import ssl
 import sys
@@ -135,7 +136,14 @@ def build_rows(stations: list[dict], known_ids: set[str]) -> tuple[list[tuple], 
             if raw is None:
                 continue
             conc_str, conc_num, quality = clean_value(raw)
-            if conc_num is not None and conc_num <= -90:  # -99 / -999 代表該測站無有效資料
+            if conc_num is not None and (
+                not math.isfinite(conc_num) or conc_num <= -90
+                or (obs_id == 'WD02' and not 0 <= conc_num <= 360)
+                or (obs_id == 'WD01' and conc_num < 0)
+                or (obs_id == 'RH01' and not 0 <= conc_num <= 100)
+                or (obs_id == 'PS01' and conc_num <= 0)
+            ):
+                # 990 is the CWA code for variable wind direction, not degrees.
                 conc_num, quality = None, 'invalid'
             p_start, p_end = period_for(obs_id, t)
             rows.append((sid, t, obs_id, conc_str, conc_num, quality, p_start, p_end, 'realtime'))
