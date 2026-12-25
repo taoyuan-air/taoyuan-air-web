@@ -34,7 +34,7 @@
 .option { position: relative; padding: 8px 30px 8px 10px; border-radius: 5px; color: #404040; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; outline: none; user-select: none; }
 .option[data-highlighted] { background: #f2f2f2; }
 .option[data-state='checked'] { font-weight: 650; }
-.option[data-disabled] { color: #c2c2c2; pointer-events: none; }
+.option[data-disabled] { opacity: .3; cursor: default; pointer-events: none; }
 .check { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
 .scrollButton { display: flex; justify-content: center; padding: 4px; color: #737373; }
 @media (max-width: 800px) { .field:first-child { flex: 1; } }

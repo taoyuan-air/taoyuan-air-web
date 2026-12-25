@@ -43,8 +43,9 @@ function dateKey(value: Date): string {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 }
 
-export default function HistoryTimePicker({ date, hour, dates, hours, onDateChange, onHourChange }: {
+export default function HistoryTimePicker({ date, hour, dates, hours, hourOptions, onDateChange, onHourChange }: {
   date: string; hour: string; dates: string[]; hours: string[];
+  hourOptions?: Option[];
   onDateChange: (date: string) => void; onHourChange: (hour: string) => void;
 }) {
   const dateId = useId();
@@ -98,7 +99,7 @@ export default function HistoryTimePicker({ date, hour, dates, hours, onDateChan
     </div>
     <div className={styles.field}>
       <label htmlFor={hourId}>時間</label>
-      <PickerSelect id={hourId} value={hour} options={hours.map(value => ({ value, label: value }))}
+      <PickerSelect id={hourId} value={hour} options={hourOptions ?? hours.map(value => ({ value, label: value }))}
         label="選擇歷史小時" onChange={onHourChange} icon={<Clock3 size={15} />} />
     </div>
   </>;

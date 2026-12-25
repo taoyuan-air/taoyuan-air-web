@@ -1,9 +1,4 @@
 .map { background: #f5f5f3; }
-/* Soften only the basemap tiles; keep the concentration grid and controls in full color. */
-.map .basemap { filter: grayscale(1) contrast(.7) brightness(1.15); }
-.popup :global(.leaflet-popup-content-wrapper) { padding: 0; border-radius: 12px; box-shadow: 0 5px 24px #00000020; }
-.popup :global(.leaflet-popup-content) { margin: 0; }
-.popup :global(.leaflet-popup-close-button) { top: 5px; right: 5px; color: #a3a3a3; }
 .card { padding: 18px 20px 14px; color: #303030; font-family: 'Noto Sans TC', system-ui, sans-serif; }
 .heading { display: flex; align-items: center; gap: 7px; padding-right: 12px; font-size: 12px; font-weight: 650; }
 .heading sub { font-size: 70%; vertical-align: baseline; line-height: 0; }
@@ -28,9 +23,13 @@
 .stationPin span { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
 .stationLabel { position: absolute; bottom: 30px; padding: 4px 10px; border: 1px solid rgba(106,141,115,.45); border-radius: 999px; background: rgba(250,252,248,.97); box-shadow: 0 2px 7px rgba(35,55,40,.2); color: #2d4939; font-size: 12px; font-weight: 700; line-height: 1.3; white-space: nowrap; pointer-events: none; }
 .stationLabel::after { content: ''; position: absolute; top: 100%; left: 50%; width: 2px; height: 7px; transform: translateX(-50%); background: #567a60; }
-.neighborStation .stationPin { background: #9caf9f; box-shadow: 0 2px 6px rgba(35,55,40,.2); }
-.neighborStation .stationLabel { color: #718577; border-color: rgba(156,175,159,.45); background: rgba(250,252,248,.94); }
-.neighborStation .stationLabel::after { background: #a1b2a4; }
+.neighborStation .stationPin { background: #b0c0b2; box-shadow: 0 2px 6px rgba(35,55,40,.16); }
+.neighborStation .stationLabel { color: #85988a; border-color: rgba(176,192,178,.45); background: rgba(250,252,248,.94); }
+.neighborStation .stationLabel::after { background: #b0c0b2; }
+/* No usable value at this hour: gray for every station, Taoyuan or neighbouring county. */
+.idleStation .stationPin { background: #a3a3a3; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+.idleStation .stationLabel { color: #8f8f8f; border-color: rgba(163,163,163,.5); background: rgba(250,250,250,.95); }
+.idleStation .stationLabel::after { background: #a3a3a3; }
 .stationCard { color: #303030; font-size: 12px; line-height: 1.6; }
 .stationCard strong { font-size: 13px; }
 .stationCard div { color: #737373; }
