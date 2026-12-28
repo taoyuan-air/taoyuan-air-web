@@ -1,12 +1,12 @@
 """
 Health articles router
 ======================
-GET    /api/articles            → list articles (all logged-in users)
-POST   /api/articles            → create article (mod/admin)
-GET    /api/articles/{id}       → article detail (all logged-in users)
-PATCH  /api/articles/{id}       → update open revision (mod/admin)
-POST   /api/articles/{id}/action → publish | unpublish | approve | reject (mod/admin)
-DELETE /api/articles/{id}       → hard delete (admin only)
+GET    /api/articles            → list articles（公開；管理員另外看得到草稿）
+POST   /api/articles            → create article (admin)
+GET    /api/articles/{id}       → article detail（公開；只有管理員看得到未發布的修訂）
+PATCH  /api/articles/{id}       → update open revision (admin)
+POST   /api/articles/{id}/action → publish | unpublish | approve | reject (admin)
+DELETE /api/articles/{id}       → hard delete (admin)
 """
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, joinedload
 
 from ..database import get_db
-from ..core.deps import get_current_user
+from ..core.deps import get_optional_user, is_admin, require_admin
 from ..models.user import User
 from ..models.article import Article, ArticleRevision
 from ..schemas.article import (
@@ -31,18 +31,9 @@ router = APIRouter(prefix="/articles", tags=["articles"])
 
 # ─── Permission helpers ───────────────────────────────────────────────────────
 
-def _is_editor(user: User) -> bool:
-    return user.role in ("moderator", "admin")
-
-
-def _require_editor(user: User) -> None:
-    if not _is_editor(user):
-        raise HTTPException(status_code=403, detail="需要 moderator 或 admin 權限")
-
-
-def _require_admin(user: User) -> None:
-    if user.role != "admin":
-        raise HTTPException(status_code=403, detail="需要 admin 權限")
+# 只剩管理員一種角色：管理員可以寫、審、刪；其他人（含未登入）只能讀已發布的文章
+def _is_editor(user: Optional[User]) -> bool:
+    return is_admin(user)
 
 
 # ─── ORM → dict helpers ───────────────────────────────────────────────────────
@@ -98,7 +89,7 @@ async def _fetch_article(article_id: uuid.UUID, db: AsyncSession) -> Article:
     return article
 
 
-def _to_detail(article: Article) -> dict:
+def _to_detail(article: Article, include_open: bool = True) -> dict:
     return {
         "id": article.id,
         "author": _author_dict(article.author),
@@ -106,7 +97,8 @@ def _to_detail(article: Article) -> dict:
         "created_at": article.created_at,
         "updated_at": article.updated_at,
         "public_revision": _rev_dict(article.public_revision),
-        "open_revision": _rev_dict(_open_rev(article.revisions)),
+        # 草稿、待審、退件理由只給管理員看
+        "open_revision": _rev_dict(_open_rev(article.revisions)) if include_open else None,
     }
 
 
@@ -139,7 +131,7 @@ def _to_card(article: Article, include_open: bool) -> Optional[dict]:
 @router.get("", response_model=List[ArticleCard])
 async def list_articles(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: Optional[User] = Depends(get_optional_user),
 ):
     is_editor = _is_editor(current_user)
 
@@ -167,9 +159,8 @@ async def list_articles(
 async def create_article(
     body: ArticleCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
-    _require_editor(current_user)
     now = datetime.now(timezone.utc)
 
     article = Article(author_id=current_user.id)
@@ -205,12 +196,13 @@ async def create_article(
 async def get_article(
     article_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: Optional[User] = Depends(get_optional_user),
 ):
     article = await _fetch_article(article_id, db)
-    if not _is_editor(current_user) and article.public_revision_id is None:
+    editor = _is_editor(current_user)
+    if not editor and article.public_revision_id is None:
         raise HTTPException(status_code=404, detail="文章不存在")
-    return _to_detail(article)
+    return _to_detail(article, include_open=editor)
 
 
 @router.patch("/{article_id}", response_model=ArticleDetail)
@@ -218,9 +210,8 @@ async def update_article(
     article_id: uuid.UUID,
     body: ArticleUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
-    _require_editor(current_user)
     article = await _fetch_article(article_id, db)
 
     open = _open_rev(article.revisions)
@@ -260,9 +251,8 @@ async def article_action(
     article_id: uuid.UUID,
     body: ArticlePublishAction,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
-    _require_editor(current_user)
     article = await _fetch_article(article_id, db)
     now = datetime.now(timezone.utc)
 
@@ -313,9 +303,8 @@ async def article_action(
 async def delete_article(
     article_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
-    _require_admin(current_user)
     article = await _fetch_article(article_id, db)
     await db.delete(article)
     await db.flush()

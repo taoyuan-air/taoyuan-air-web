@@ -2,7 +2,6 @@ import httpx
 from fastapi import APIRouter, Depends, Query, Request
 
 from ..config import settings
-from ..core.deps import get_current_user
 from ..core.limiter import limiter
 from ..services.naqo_client import (
     NaqoConfigError,
@@ -14,7 +13,6 @@ from ..services.naqo_client import (
 router = APIRouter(
     prefix="/naqo",
     tags=["naqo"],
-    dependencies=[Depends(get_current_user)],
 )
 
 

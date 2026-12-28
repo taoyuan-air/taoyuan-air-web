@@ -40,7 +40,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
-from ..core.deps import get_current_user
+from ..core.deps import require_admin
 from ..core.limiter import limiter
 from ..core.ssl_utils import make_gov_ssl_context
 from ..database import get_db
@@ -378,7 +378,6 @@ async def get_station_timeseries(
     source: str = Query(..., max_length=20),
     station: str = Query(..., min_length=1, max_length=40),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
 ):
     if source not in SOURCES:
         raise HTTPException(status_code=400, detail="未知的資料來源")
@@ -520,7 +519,7 @@ async def export_all_stations(
     request: Request,
     hours: int = Query(default=24, ge=1, le=168),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),  # 全站資料下載只給管理員
 ):
     """
     匯出全部來源、全部測站的過去 N 小時資料（長表格式 CSV，UTF-8 BOM，Excel 可直接開）。

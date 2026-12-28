@@ -9,10 +9,11 @@ from ..models.user import User, RefreshToken
 from ..schemas.user import (
     UserPublic, UserUpdateSecurity, UserUpdateHealth, UserUpdateNotifications, UserUpdateProfile
 )
-from ..core.deps import get_current_user
+from ..core.deps import require_admin
 from ..core.security import verify_password, hash_password
 from ..config import settings
 
+# 帳號設定只給管理員（一般民眾沒有帳號）
 router = APIRouter(prefix="/users", tags=["users"])
 
 
@@ -21,11 +22,11 @@ async def update_security(
     body: UserUpdateSecurity,
     response: Response,
     access_token: str = Cookie(default=None),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     if body.two_factor_enabled is not None:
-        current_user.two_factor_enabled = body.two_factor_enabled
+        raise HTTPException(status_code=400, detail="兩步驟驗證請改用 /api/auth/2fa/setup、/enable、/disable")
 
     if body.new_password:
         if not body.current_password:
@@ -57,7 +58,7 @@ async def update_security(
 @router.patch("/me/health", response_model=UserPublic)
 async def update_health(
     body: UserUpdateHealth,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     for field, value in body.model_dump(exclude_none=True).items():
@@ -70,7 +71,7 @@ async def update_health(
 @router.patch("/me/notifications", response_model=UserPublic)
 async def update_notifications(
     body: UserUpdateNotifications,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     for field, value in body.model_dump(exclude_none=True).items():
@@ -83,7 +84,7 @@ async def update_notifications(
 @router.patch('/me/profile', response_model=UserPublic)
 async def update_profile(
     body: UserUpdateProfile,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     data = body.model_dump(exclude_none=True)
@@ -91,6 +92,10 @@ async def update_profile(
         result = await db.execute(select(User).where(User.email == data['email']))
         if result.scalar_one_or_none():
             raise HTTPException(status_code=400, detail='此電子郵件已被使用')
+
+    if 'email' in data and data['email'] != current_user.email:
+        # 換 email 後要重新驗證
+        current_user.email_verified_at = None
 
     for field, value in data.items():
         setattr(current_user, field, value)
@@ -102,7 +107,7 @@ async def update_profile(
 
 @router.delete("/me", status_code=204)
 async def delete_account(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await db.delete(current_user)

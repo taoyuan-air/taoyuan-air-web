@@ -54,11 +54,13 @@ class UserPublic(BaseModel):
     notif_system: bool
     created_at: datetime
     password_changed_at: datetime
+    email_verified_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
 
 
 class UserUpdateSecurity(BaseModel):
+    # 已停用：2FA 改用 /api/auth/2fa/*，這裡傳 true/false 會回 400
     two_factor_enabled: Optional[bool] = None
     current_password: Optional[str] = None
     new_password: Optional[str] = None
@@ -95,5 +97,75 @@ class UserUpdateNotifications(BaseModel):
 
 
 class TokenResponse(BaseModel):
-    access_token: str
+    """登入結果。
+
+    - 一般情況：access_token 有值（cookie 也已設好）
+    - 帳號有開 2FA：two_factor_required=True、access_token 為 None，
+      前端拿 challenge_token + 6 位數驗證碼呼叫 POST /api/auth/login/2fa
+    """
+    access_token: Optional[str] = None
     token_type: str = "bearer"
+    two_factor_required: bool = False
+    challenge_token: Optional[str] = None
+
+
+def _check_new_password(v: str) -> str:
+    if len(v) < 8:
+        raise ValueError("密碼至少需要 8 個字元")
+    return v
+
+
+class TwoFactorLogin(BaseModel):
+    challenge_token: str
+    code: str
+
+
+class TwoFactorSetupRequest(BaseModel):
+    password: str
+
+
+class TwoFactorSetupResponse(BaseModel):
+    secret: str          # 手動輸入用（Base32）
+    otpauth_uri: str     # otpauth://totp/...
+    qr_svg: str          # 可直接放進 <img src="data:image/svg+xml;utf8,..."> 或 innerHTML
+
+
+class TwoFactorCode(BaseModel):
+    code: str
+
+
+class TwoFactorDisable(BaseModel):
+    password: str
+    code: str
+
+
+class ForgotPassword(BaseModel):
+    email: EmailStr
+
+
+class ResetPassword(BaseModel):
+    token: str
+    new_password: str
+    new_password_confirm: str
+
+    @field_validator("new_password")
+    @classmethod
+    def new_password_strength(cls, v: str) -> str:
+        return _check_new_password(v)
+
+    @field_validator("new_password_confirm")
+    @classmethod
+    def passwords_match(cls, v: str, info) -> str:
+        if "new_password" in info.data and v != info.data["new_password"]:
+            raise ValueError("兩次密碼輸入不一致")
+        return v
+
+
+class EmailVerify(BaseModel):
+    token: str
+
+
+class AuthFeatures(BaseModel):
+    registration_open: bool
+    mail_enabled: bool          # 忘記密碼、email 驗證是否可用
+    two_factor_available: bool
