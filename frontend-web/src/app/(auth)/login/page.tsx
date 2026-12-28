@@ -1,144 +1,127 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { Eye, EyeOff } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { C as _C } from '@shared/constants/theme';
+import { safeNextPath } from '@/lib/auth-utils';
+import {
+  AuthShell, CodeField, Notice, PasswordField, PrimaryButton, TextField, linkStyle, mutedLinkStyle,
+} from '@/components/auth/AuthUI';
+import { C } from '@shared/constants/theme';
 
-const C = {
-  ..._C,
-  glass:       'rgba(255,255,255,0.80)',
-  glassBorder: 'rgba(255,255,255,0.90)',
-};
-
-export default function LoginPage() {
-  const { login } = useAuth();
+/**
+ * 管理員登入（一般民眾不需要登入）
+ * 1. email + 密碼
+ * 2. 帳號有開兩步驟驗證時，再輸入手機 App 上的 6 位數驗證碼
+ */
+function LoginForm() {
+  const { login, verifyTwoFactor, features, isAdmin } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const next = safeNextPath(searchParams.get('next'));
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const formatError = (error: unknown): string => {
-    if (!error) return '';
-    if (typeof error === 'string') return error;
-    if (Array.isArray(error)) return error.map((item) => formatError(item)).filter(Boolean).join(' / ');
-    if (typeof error === 'object' && error !== null) {
-      const payload = error as Record<string, unknown>;
-      if (typeof payload.detail !== 'undefined') return formatError(payload.detail);
-      if (typeof payload.message !== 'undefined') return formatError(payload.message);
-      if (typeof payload.msg !== 'undefined') return formatError(payload.msg);
-      return JSON.stringify(payload);
-    }
-    return String(error);
-  };
+  const finish = () => router.push(next);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // 已經登入的管理員不需要再登入
+  useEffect(() => {
+    if (isAdmin) router.replace(next);
+  }, [isAdmin, next, router]);
+
+  const handlePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     const result = await login(email, password);
     setLoading(false);
-    if (result.ok) {
-      router.push('/dashboard');
-    } else {
-      setError(formatError(result.error) || '登入失敗');
+    if (result.status === 'ok') return finish();
+    if (result.status === 'two_factor') {
+      setChallengeToken(result.challengeToken);
+      setPassword('');
+      return;
+    }
+    setError(result.error);
+  };
+
+  const handleCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!challengeToken) return;
+    setError('');
+    setLoading(true);
+    const result = await verifyTwoFactor(challengeToken, code);
+    setLoading(false);
+    if (result.status === 'ok') return finish();
+    setCode('');
+    if (result.status === 'error') {
+      setError(result.error);
+      // challenge 過期就回到第一步
+      if (result.error.includes('重新登入')) setChallengeToken(null);
     }
   };
 
-  return (
-    <div style={{
-      minHeight: '90vh', background: 'var(--app-bg-gradient)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: '20px 16px',
-    }}>
-      <div style={{
-        width: '100%', maxWidth: 440,
-        backgroundColor: C.glass, border: `1px solid ${C.glassBorder}`,
-        borderRadius: 24, padding: '40px 36px',
-        boxShadow: '0 8px 32px rgba(30,58,95,0.14)',
-      }}>
-        <h1 style={{ fontSize: 24, fontWeight: 800, color: C.text, marginBottom: 6 }}>登入帳號</h1>
-        <p style={{ fontSize: 13, color: C.hint, marginBottom: 28 }}>歡迎回來，請輸入您的帳號資訊</p>
-
-        {error && (
-          <div style={{
-            padding: '12px 16px', borderRadius: 12, marginBottom: 20,
-            backgroundColor: 'rgba(233,76,120,0.10)', border: '1px solid rgba(233,76,120,0.30)',
-            fontSize: 13, color: '#E94C78',
-          }}>{error}</div>
-        )}
-
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div>
-            <label style={{ fontSize: 13, fontWeight: 600, color: C.muted, display: 'block', marginBottom: 6 }}>
-              電子郵件
-            </label>
-            <input
-              type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-              required placeholder="your@email.com"
-              style={{
-                width: '100%', padding: '11px 14px', borderRadius: 12, boxSizing: 'border-box',
-                border: `1px solid ${C.primaryBorder}`, backgroundColor: 'rgba(255,255,255,0.7)',
-                fontSize: 14, color: C.text, outline: 'none', fontFamily: 'inherit',
-              }}
-            />
-          </div>
-
-          <div style={{ position: 'relative' }}>
-            <label style={{ fontSize: 13, fontWeight: 600, color: C.muted, display: 'block', marginBottom: 6 }}>
-              密碼
-            </label>
-            <input
-              type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)}
-              required placeholder="••••••••"
-              style={{
-                width: '100%', padding: '11px 44px 11px 14px', borderRadius: 12, boxSizing: 'border-box',
-                border: `1px solid ${C.primaryBorder}`, backgroundColor: 'rgba(255,255,255,0.7)',
-                fontSize: 14, color: C.text, outline: 'none', fontFamily: 'inherit',
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              style={{
-                position: 'absolute', top: 38, right: 14, border: 'none', background: 'transparent',
-                padding: 0, cursor: 'pointer', color: C.muted,
-              }}
-              aria-label={showPassword ? '隱藏密碼' : '顯示密碼'}
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-
-          <button
-            type="submit" disabled={loading}
-            style={{
-              marginTop: 8, padding: '13px 0', borderRadius: 99, cursor: loading ? 'wait' : 'pointer',
-              backgroundColor: C.primary, border: 'none', color: '#fff',
-              fontSize: 15, fontWeight: 700, transition: 'opacity 0.18s',
-              opacity: loading ? 0.7 : 1,
-            }}
-          >
-            {loading ? '登入中...' : '登入'}
-          </button>
+  if (challengeToken) {
+    return (
+      <AuthShell title="兩步驟驗證" subtitle="請打開手機上的驗證器 App，輸入「Taoyuan Air」顯示的 6 位數驗證碼。">
+        {error && <Notice>{error}</Notice>}
+        <form onSubmit={handleCode} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <CodeField id="code" label="驗證碼" value={code} onChange={setCode} autoFocus />
+          <PrimaryButton loading={loading} loadingText="驗證中…" disabled={code.length !== 6}>驗證並登入</PrimaryButton>
         </form>
-
         <p style={{ fontSize: 13, color: C.hint, textAlign: 'center', marginTop: 20 }}>
-          還沒有帳號？{' '}
-          <Link href="/register" style={{ color: C.primary, fontWeight: 700, textDecoration: 'none' }}>
-            立即註冊
-          </Link>
+          <button
+            type="button"
+            onClick={() => { setChallengeToken(null); setCode(''); setError(''); }}
+            style={{ ...mutedLinkStyle, background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, padding: 0 }}
+          >
+            返回重新輸入帳號密碼
+          </button>
         </p>
-        <p style={{ fontSize: 13, color: C.hint, textAlign: 'center', marginTop: 8 }}>
-          <Link href="/dashboard" style={{ color: C.hint, textDecoration: 'none' }}>
-            以訪客身份繼續瀏覽
-          </Link>
+        <p style={{ fontSize: 12, color: C.hint, textAlign: 'center', marginTop: 8, lineHeight: 1.6 }}>
+          手機遺失或無法取得驗證碼，請洽系統管理者協助重設。
         </p>
-      </div>
-    </div>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell title="管理員登入" subtitle="網站所有公開資料都不需要登入。此登入僅供管理員使用 IOP 資料、資料下載與文章管理。">
+      {error && <Notice>{error}</Notice>}
+      <form onSubmit={handlePassword} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <TextField
+          id="email" label="電子郵件" type="email" autoComplete="username"
+          value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="your@email.com"
+        />
+        <PasswordField
+          id="password" label="密碼" autoComplete="current-password"
+          value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••••"
+        />
+        <PrimaryButton loading={loading} loadingText="登入中…">登入</PrimaryButton>
+      </form>
+
+      {features?.mail_enabled && (
+        <p style={{ fontSize: 13, color: C.hint, textAlign: 'center', marginTop: 20 }}>
+          <Link href="/forgot-password" style={linkStyle}>忘記密碼？</Link>
+        </p>
+      )}
+      <p style={{ fontSize: 13, color: C.hint, textAlign: 'center', marginTop: 8 }}>
+        <Link href="/dashboard" style={mutedLinkStyle}>回到首頁</Link>
+      </p>
+    </AuthShell>
+  );
+}
+
+export default function LoginPage() {
+  // useSearchParams 需要包在 Suspense 裡，靜態輸出才不會報錯
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
   );
 }

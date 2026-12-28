@@ -9,10 +9,11 @@ import {
 import type { MoeStationData } from '@shared/api/moe';
 import type { CwaWeatherBundle } from '@shared/api/cwa';
 import { AQI_LEVELS, POLLUTANT_BREAKPOINTS } from '@shared/constants/airHealth';
-import { AuthGuard } from '@/components/auth/AuthGuard';
 import { API_BASE } from '@/lib/apiBase';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import StationTimeseriesModal, { type TimeseriesTarget } from '@/components/explorer/StationTimeseriesModal';
+import { AdminOnly } from '@/components/auth/AdminOnly';
+import { useAuth } from '@/lib/auth-context';
 import { C as _C } from '@shared/constants/theme';
 
 /* ─── Design tokens ─────────────────────────────────────────── */
@@ -756,7 +757,7 @@ function ExportControl() {
   const download = async () => {
     setBusy(true);
     try {
-      const res = await fetch(`${API_BASE}/explorer/export?hours=24`);
+      const res = await fetch(`${API_BASE}/explorer/export?hours=24`, { credentials: 'include' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1]
@@ -790,6 +791,7 @@ function ExportControl() {
 
 /* ─── Page ───────────────────────────────────────────────────── */
 export default function ExplorerPage() {
+  const { isAdmin } = useAuth();
   const [searchText, setSearchText]       = useState('');
   const [selectedSource, setSelectedSource] = useState(DEFAULT_SOURCE);
   const [selectedRegion, setSelectedRegion] = useState(DEFAULT_REGION);
@@ -980,7 +982,7 @@ export default function ExplorerPage() {
 
   /* ── Render ── */
   return (
-    <AuthGuard>
+    <>
       <div
         style={{ minHeight: '100vh', background: 'var(--app-bg-gradient)', paddingBottom: 60, maxWidth: '100vw', overflowX: 'hidden' }}
         onClick={closeDropdown}
@@ -1027,7 +1029,7 @@ export default function ExplorerPage() {
             <span style={{ marginLeft: 'auto', fontSize: 13, color: C.muted, fontWeight: 600 }}>
               空品 {airRows.length}・氣象 {weatherRows.length} 筆
             </span>
-            <ExportControl />
+            <AdminOnly variant="hidden"><ExportControl /></AdminOnly>
           </div>
 
           {/* ── Banners ── */}
@@ -1039,7 +1041,7 @@ export default function ExplorerPage() {
           {tydepLatestAt && (tydepAirCards.length > 0 || tydepWeatherCards.length > 0) && (
             <Banner text={`環保局資料截至 ${tydepLatestAt}，已超過 2 小時未更新。`} kind="warn" />
           )}
-          <div style={{ fontSize: 12, color: C.hint, margin: '4px 0 12px' }}>點選任一測站，可查看 24 小時趨勢圖並下載資料。</div>
+          <div style={{ fontSize: 12, color: C.hint, margin: '4px 0 12px' }}>{isAdmin ? '點選任一測站，可查看 24 小時趨勢圖並下載資料。' : '點選任一測站，可查看 24 小時趨勢圖。'}</div>
           {/* ── Tables ── */}
           {isSplitView ? (
             /* 全部來源 / 桃園市環保局：同時顯示空品 + 氣象兩張表 */
@@ -1069,6 +1071,6 @@ export default function ExplorerPage() {
         </div>
       </div>
       {tsTarget && <StationTimeseriesModal target={tsTarget} onClose={closeTimeseries} />}
-    </AuthGuard>
+    </>
   );
 }

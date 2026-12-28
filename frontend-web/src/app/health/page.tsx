@@ -17,7 +17,6 @@ import { ArticleEditModal } from '@/components/health/ArticleEditModal';
 import { OFFICIAL_LEVEL_TEXT } from '@shared/constants/officialText';
 import { AQI_LEVELS } from '@shared/constants/airHealth';
 import { API_BASE } from '@/lib/apiBase';
-import { AuthGuard } from '@/components/auth/AuthGuard';
 import { C } from '@shared/constants/theme';
 import { articlesApi, ArticleCard, ArticleDetail } from '@/lib/api/articles';
 
@@ -453,7 +452,7 @@ export default function HealthPage() {
   };
 
   return (
-    <AuthGuard>
+    <>
       <style>{`@keyframes tooltipPop { from { opacity:0; transform:translateX(-50%) translateY(4px); } to { opacity:1; transform:translateX(-50%) translateY(0); } }`}</style>
       <div style={{ background: 'var(--app-bg-gradient)' }}>
         <div style={{
@@ -568,6 +567,6 @@ export default function HealthPage() {
 
         </div>
       </div>
-    </AuthGuard>
+    </>
   );
 }
