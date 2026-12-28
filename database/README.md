@@ -25,7 +25,7 @@
 | `auth_schema.sql` | 網站 | 登入帳號 |
 | `rbac_schema.sql` | 網站 | 角色（目前只使用 admin）、email 驗證 token、稽核紀錄 |
 | `articles_schema.sql` | 網站 | 健康科普文章、修訂、檢舉 |
-| `admin_auth_schema.sql` | 網站 | 管理員兩步驟驗證（TOTP）、忘記密碼 token（說明見 `backend/ADMIN_AUTH.md`） |
+| `admin_auth_schema.sql` | 網站 | 管理員兩步驟驗證（TOTP）、忘記密碼 token |
 
 ## 建表
 
