@@ -17,3 +17,4 @@
 
 ```bash
 .venv/bin/python manage_admin.py <list | create | promote | demote | set-password | reset-2fa | unlock | deactivate | activate>
+```
