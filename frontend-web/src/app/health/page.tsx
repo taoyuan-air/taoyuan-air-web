@@ -17,7 +17,6 @@ import { ArticleEditModal } from '@/components/health/ArticleEditModal';
 import { OFFICIAL_LEVEL_TEXT } from '@shared/constants/officialText';
 import { AQI_LEVELS } from '@shared/constants/airHealth';
 import { API_BASE } from '@/lib/apiBase';
-import { AuthGuard } from '@/components/auth/AuthGuard';
 import { C } from '@shared/constants/theme';
 import { articlesApi, ArticleCard, ArticleDetail } from '@/lib/api/articles';
 
@@ -119,22 +118,18 @@ function AqiLevelPicker({ activeLevelId, selectedLevelId, onSelect }: {
 }
 
 /* ── 活動建議欄 ─────────────────────────────────────────── */
-function AdviceColumn({ title, items, highlight, levelHex, showBadge }: {
-  title: string; items: string[]; highlight: boolean; levelHex: string; showBadge: boolean;
+function AdviceColumn({ title, items, levelHex }: {
+  title: string; items: string[]; levelHex: string;
 }) {
   return (
     <div style={{
       flex: 1, padding: '14px 16px', borderRadius: 16,
       backgroundColor: 'rgba(255,255,255,0.65)',
-      border: `1.5px solid ${highlight ? levelHex + '88' : C.glassBorder}`,
-      boxShadow: highlight ? `0 0 0 3px ${levelHex}22` : 'none',
+      border: `1.5px solid ${C.glassBorder}`,
       display: 'flex', flexDirection: 'column', gap: 8,
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: C.text }}>{title}</span>
-        {highlight && showBadge && (
-          <span style={{ fontSize: 10, fontWeight: 700, color: C.primary, letterSpacing: 0.3, backgroundColor: C.primaryAlpha, padding: '2px 8px', borderRadius: 99 }}>依您的設定</span>
-        )}
       </div>
       {items.map((line, i) => {
         const text = line.replace(/^\d+[.\s]\s*/, '');
@@ -370,7 +365,7 @@ function HealthArticlesSection({ canEdit, isMobile }: { canEdit: boolean; isMobi
           }}>
             <Eye size={14} color="#d7ae29" strokeWidth={2.5} />
             <span style={{ fontSize: 12, color: '#d7ae29', fontWeight: 600 }}>
-              您正以編輯視角瀏覽，草稿／待審文章僅限 moderator 和 admin 可見。
+              您正以編輯視角瀏覽，草稿／待審文章僅限 admin 可見。
             </span>
           </div>
         )}
@@ -435,7 +430,6 @@ export default function HealthPage() {
   const displayLevelId  = previewLevelId ?? activeLevelId;
   const displayLevel    = AQI_LEVELS.find((l) => l.id === displayLevelId);
   const displayLevelText = OFFICIAL_LEVEL_TEXT.find((t) => t.levelId === displayLevelId);
-  const isSensitive     = (user?.sensitivity ?? '一般民眾') === '敏感族群';
 
   const liveStation = useMemo(() => {
     if (!allStations.length) return null;
@@ -453,7 +447,7 @@ export default function HealthPage() {
   };
 
   return (
-    <AuthGuard>
+    <>
       <style>{`@keyframes tooltipPop { from { opacity:0; transform:translateX(-50%) translateY(4px); } to { opacity:1; transform:translateX(-50%) translateY(0); } }`}</style>
       <div style={{ background: 'var(--app-bg-gradient)' }}>
         <div style={{
@@ -526,8 +520,8 @@ export default function HealthPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: C.hint, letterSpacing: 0.5 }}>活動建議</span>
                 <div style={{ display: 'flex', gap: 12, flexDirection: isMobile ? 'column' : 'row' }}>
-                  <AdviceColumn title="一般民眾活動建議" items={displayLevelText?.generalAdvice ?? ['—']} highlight={!isSensitive} levelHex={displayLevel?.hex ?? C.primary} showBadge={false} />
-                  <AdviceColumn title="敏感性族群活動建議" items={displayLevelText?.sensitiveAdvice ?? ['—']} highlight={isSensitive} levelHex={displayLevel?.hex ?? C.primary} showBadge={true} />
+                  <AdviceColumn title="一般民眾活動建議" items={displayLevelText?.generalAdvice ?? ['—']} levelHex={displayLevel?.hex ?? C.primary} />
+                  <AdviceColumn title="敏感性族群活動建議" items={displayLevelText?.sensitiveAdvice ?? ['—']} levelHex={displayLevel?.hex ?? C.primary} />
                 </div>
               </div>
 
@@ -568,6 +562,6 @@ export default function HealthPage() {
 
         </div>
       </div>
-    </AuthGuard>
+    </>
   );
 }

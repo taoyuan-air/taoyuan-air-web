@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.deps import get_current_user
+from ..core.deps import require_admin
 from ..core.limiter import limiter
 from ..database import get_db
 from ..models.user import User
@@ -200,7 +200,6 @@ async def get_tydep_latest(
     request: Request,
     hours: int = Query(default=48, ge=1, le=168),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
 ):
     """
     回傳環保局（桃園市環保局）測站最近一次觀測資料（空品 + 氣象）。
@@ -584,7 +583,7 @@ async def get_history(
     request: Request,
     days: int = Query(default=7, ge=1, le=90),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),  # 最多 90 天全站資料，屬於下載類，只給管理員
 ):
     records = []
     errors: Dict[str, str] = {}

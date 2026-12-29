@@ -9,6 +9,7 @@ import {
   fetchStationTimeseries, type TimeseriesPoint, type TimeseriesResponse,
 } from '@/lib/stationTimeseriesApi';
 import { C as _C } from '@shared/constants/theme';
+import { useAuth } from '@/lib/auth-context';
 
 // grid / border 是此元件的表格線色
 const C = {
@@ -52,6 +53,7 @@ type Row = { x: number; t: string; past?: number | null; future?: number | null 
 export default function StationTimeseriesModal({
   target, onClose,
 }: { target: TimeseriesTarget; onClose: () => void }) {
+  const { isAdmin } = useAuth();
   const queryKey = `${target.source}|${target.station}`;
   const [result, setResult] = useState<{ key: string; data?: TimeseriesResponse; error?: string } | null>(null);
   const [paramKey, setParamKey] = useState<string | null>(null);
@@ -167,9 +169,12 @@ export default function StationTimeseriesModal({
             {view === 'chart' ? <Table2 size={14} /> : <LineIcon size={14} />}
             {view === 'chart' ? '表格' : '圖表'}
           </button>
-          <button type="button" style={iconBtn} onClick={downloadCsv} disabled={!data || (!hasPast && !hasFuture)}>
-            <Download size={14} /> CSV
-          </button>
+          {/* 測站資料下載僅限管理員 */}
+          {isAdmin && (
+            <button type="button" style={iconBtn} onClick={downloadCsv} disabled={!data || (!hasPast && !hasFuture)}>
+              <Download size={14} /> CSV
+            </button>
+          )}
           <button type="button" aria-label="關閉" onClick={onClose}
             style={{ ...iconBtn, padding: 6 }}>
             <X size={16} />

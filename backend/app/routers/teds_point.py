@@ -5,7 +5,6 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.deps import get_current_user
 from ..core.limiter import limiter
 from ..database import get_db
 
@@ -28,7 +27,6 @@ class TEDSPointResponse(BaseModel):
 router = APIRouter(
     prefix="/teds-points",
     tags=["teds-points"],
-    dependencies=[Depends(get_current_user)],
 )
 
 

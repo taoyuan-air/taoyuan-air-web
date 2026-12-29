@@ -9,6 +9,9 @@ from ..models.user import User
 from ..core.security import decode_access_token
 
 
+ADMIN_ROLE = "admin"
+
+
 async def get_current_user(
     access_token: str = Cookie(default=None),
     db: AsyncSession = Depends(get_db),
@@ -38,3 +41,27 @@ async def get_current_user(
     if not user or not user.is_active:
         raise credentials_exc
     return user
+
+
+async def get_optional_user(
+    access_token: str = Cookie(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """公開端點用：有登入就回使用者，沒登入或 token 無效回 None（不擋請求）。"""
+    if not access_token:
+        return None
+    try:
+        return await get_current_user(access_token=access_token, db=db)
+    except HTTPException:
+        return None
+
+
+async def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    """管理員才能用的端點：IOP 資料、CSV 下載、文章管理、帳號設定。"""
+    if current_user.role != ADMIN_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="需要管理員權限")
+    return current_user
+
+
+def is_admin(user: User | None) -> bool:
+    return user is not None and user.role == ADMIN_ROLE

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { useState, useEffect } from 'react';
-import { Menu, X, Bell, Settings, LogIn, LogOut } from 'lucide-react';
+import { Menu, X, Settings, LogIn, LogOut } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 
 const navItems = [
@@ -81,10 +81,7 @@ export function TopNav() {
           <div className="top-nav-actions">
             {user ? (
               <>
-                <Link href="/notifications" className="top-nav-action-btn" title="通知" aria-label="通知">
-                  <Bell size={17} />
-                </Link>
-                <Link href="/settings" className="top-nav-action-btn" title="設定" aria-label="設定">
+                <Link href="/settings" className="top-nav-action-btn" title="帳號設定" aria-label="帳號設定">
                   <Settings size={17} />
                 </Link>
                 <button
@@ -101,17 +98,18 @@ export function TopNav() {
               <Link
                 href="/login"
                 className="top-nav-login-btn"
+                title="管理員登入（一般使用不需要登入）"
                 style={{
                   display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '7px 16px', borderRadius: 99,
-                  border: '1px solid rgba(72,149,236,0.4)',
-                  background: 'rgba(72,149,236,0.08)',
-                  color: '#4895EC', fontSize: 13, fontWeight: 700,
+                  padding: '6px 12px', borderRadius: 99,
+                  border: '1px solid rgba(122,154,192,0.35)',
+                  background: 'transparent',
+                  color: '#7A9AC0', fontSize: 12, fontWeight: 600,
                   textDecoration: 'none', transition: 'all 0.18s',
                 }}
               >
-                <LogIn size={15} />
-                登入
+                <LogIn size={14} />
+                管理員登入
               </Link>
             )}
             <button
@@ -155,10 +153,7 @@ export function TopNav() {
         <div className="mobile-nav-actions">
           {user ? (
             <>
-              <Link href="/notifications" className="top-nav-action-btn" title="通知" onClick={() => setMobileOpen(false)}>
-                <Bell size={17} />
-              </Link>
-              <Link href="/settings" className="top-nav-action-btn" title="設定" onClick={() => setMobileOpen(false)}>
+              <Link href="/settings" className="top-nav-action-btn" title="帳號設定" onClick={() => setMobileOpen(false)}>
                 <Settings size={17} />
               </Link>
               <button
@@ -178,7 +173,7 @@ export function TopNav() {
               onClick={() => setMobileOpen(false)}
               style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             >
-              <LogIn size={17} /> 登入
+              <LogIn size={17} /> 管理員登入
             </Link>
           )}
         </div>

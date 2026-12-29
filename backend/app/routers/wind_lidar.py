@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
-from ..core.deps import get_current_user
+from ..core.deps import require_admin
 from ..core.limiter import limiter
 from ..database import get_db
 from ..schemas.wind_lidar import PlotDataResponse, PanelData, StationResponse
@@ -34,7 +34,7 @@ from ..schemas.wind_lidar import PlotDataResponse, PanelData, StationResponse
 router = APIRouter(
     prefix="/wind-lidar",
     tags=["wind-lidar"],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(require_admin)],  # IOP 觀測資料只給管理員
 )
 
 TW_OFFSET = timedelta(hours=8)

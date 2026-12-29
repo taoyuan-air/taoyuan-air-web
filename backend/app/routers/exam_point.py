@@ -3,7 +3,6 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.deps import get_current_user
 from ..core.limiter import limiter
 from ..database import get_db
 
@@ -24,7 +23,6 @@ class ExamPointResponse(BaseModel):
 router = APIRouter(
     prefix="/exam-points",
     tags=["exam-points"],
-    dependencies=[Depends(get_current_user)],
 )
 
 

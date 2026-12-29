@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Pencil, CheckCircle, XCircle, Eye, EyeOff, Trash2, Tag } from 'lucide-react';
-import { AuthGuard } from '@/components/auth/AuthGuard';
 import { useAuth } from '@/lib/auth-context';
 import { canEditArticles } from '@/lib/auth-utils';
 import { articlesApi, ArticleDetail, ArticleRevision } from '@/lib/api/articles';
@@ -111,7 +110,7 @@ export default function ArticleDetailPage() {
   const hasDraft = article?.open_revision != null;
 
   return (
-    <AuthGuard>
+    <>
       <div style={{ background: 'var(--app-bg-gradient)', minHeight: '100vh' }}>
         <div style={{ maxWidth: '100%', padding: '32px 24px 80px' }}>
 
@@ -250,7 +249,7 @@ export default function ArticleDetailPage() {
           onClose={() => setEditOpen(false)}
         />
       )}
-    </AuthGuard>
+    </>
   );
 }
 

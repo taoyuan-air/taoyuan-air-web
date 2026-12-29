@@ -8,7 +8,6 @@ import {
   Radio, Gauge, Thermometer, Droplets, ArrowUpDown,
   FlaskConical, Cloud, Atom, X, ChevronLeft,
 } from 'lucide-react';
-import { AuthGuard } from '@/components/auth/AuthGuard';
 import { C as _C } from '@shared/constants/theme';
 
 /* ── Design tokens ───────────────────────────────────────────── */
@@ -577,7 +576,7 @@ function InstrumentsPageInner() {
   useEffect(() => () => { if (switchTimer.current) clearTimeout(switchTimer.current); }, []);
 
   return (
-    <AuthGuard>
+    <>
     <div style={{ minHeight:'100vh', background:'var(--app-bg-gradient)', paddingBottom:80 }}>
 
       {/* Tab */}
@@ -1099,6 +1098,6 @@ function InstrumentsPageInner() {
         }
       `}</style>
     </div>
-    </AuthGuard>
+    </>
   );
 }

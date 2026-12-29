@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
-from ..core.deps import get_current_user
+from ..core.deps import require_admin
 from ..core.limiter import limiter
 from ..database import get_db
 from ..schemas.uav import FlightSummary, ProfileRow
@@ -10,7 +10,7 @@ from ..schemas.uav import FlightSummary, ProfileRow
 router = APIRouter(
     prefix="/uav",
     tags=["uav"],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(require_admin)],  # IOP 觀測資料只給管理員
 )
 
 

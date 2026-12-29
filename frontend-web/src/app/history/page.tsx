@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { API_BASE } from '@/lib/apiBase';
 import type { HistoryGrid } from '@/components/history/HistoricalPM25Map';
-import { AuthGuard } from '@/components/auth/AuthGuard';
 import styles from '@/components/history/HistoryPage.module.css';
 import { PM25_BANDS, pm25Color, pm25BandGradient } from '@/lib/pm25Palette';
 import HistoryTimePicker from '@/components/history/HistoryTimePicker';
@@ -209,7 +208,7 @@ export default function HistoryPage() {
       else { setDate(SNAPSHOTS ? slotDates[slotDates.length - 1] ?? '' : ''); setHour(''); }
     }
   }
-  return <AuthGuard><div className={styles.page}>
+  return <div className={styles.page}>
     <div className={styles.queryBar}>
       <div className={styles.modeButtons} role="group" aria-label="資料模式">
         <button type="button" aria-pressed={mode === 'latest'} onClick={() => selectMode('latest')}>即時</button>
@@ -275,5 +274,5 @@ export default function HistoryPage() {
       </div>
     </aside>
     </section>
-  </div></AuthGuard>;
+  </div>;
 }
