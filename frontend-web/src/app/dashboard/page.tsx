@@ -278,6 +278,10 @@ function HBar({
                 width: `${endPct - startPct}%`,
                 backgroundColor: seg.color,
                 opacity: seg === activeSegment ? 1 : 0.22,
+                // 依位置給圓角：track 的最後一個子元素是 .hbar-marker，:last-child 套不到最後一段
+                borderRadius: i === 0
+                  ? (segments.length === 1 ? '999px' : '999px 0 0 999px')
+                  : i === segments.length - 1 ? '0 999px 999px 0' : undefined,  
               }}
             />
           );
@@ -1280,15 +1284,7 @@ function DashboardStyles() {
         height: 100%;
         transition: opacity 0.8s ease;
       }
-
-      .hbar-seg:first-child {
-        border-radius: 999px 0 0 999px;
-      }
-
-      .hbar-seg:last-child {
-        border-radius: 0 999px 999px 0;
-      }
-
+        
       .hbar-marker {
         position: absolute;
         top: 50%;
