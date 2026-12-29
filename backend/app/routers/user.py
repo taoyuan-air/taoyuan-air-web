@@ -6,9 +6,7 @@ from sqlalchemy import select, delete
 
 from ..database import get_db
 from ..models.user import User, RefreshToken
-from ..schemas.user import (
-    UserPublic, UserUpdateSecurity, UserUpdateHealth, UserUpdateNotifications, UserUpdateProfile
-)
+from ..schemas.user import UserPublic, UserUpdateSecurity, UserUpdateProfile
 from ..core.deps import require_admin
 from ..core.security import verify_password, hash_password
 from ..config import settings
@@ -55,32 +53,6 @@ async def update_security(
     return current_user
 
 
-@router.patch("/me/health", response_model=UserPublic)
-async def update_health(
-    body: UserUpdateHealth,
-    current_user: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
-):
-    for field, value in body.model_dump(exclude_none=True).items():
-        setattr(current_user, field, value)
-    await db.flush()
-    await db.refresh(current_user)
-    return current_user
-
-
-@router.patch("/me/notifications", response_model=UserPublic)
-async def update_notifications(
-    body: UserUpdateNotifications,
-    current_user: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
-):
-    for field, value in body.model_dump(exclude_none=True).items():
-        setattr(current_user, field, value)
-    await db.flush()
-    await db.refresh(current_user)
-    return current_user
-
-
 @router.patch('/me/profile', response_model=UserPublic)
 async def update_profile(
     body: UserUpdateProfile,
@@ -92,8 +64,6 @@ async def update_profile(
         result = await db.execute(select(User).where(User.email == data['email']))
         if result.scalar_one_or_none():
             raise HTTPException(status_code=400, detail='此電子郵件已被使用')
-
-    if 'email' in data and data['email'] != current_user.email:
         # 換 email 後要重新驗證
         current_user.email_verified_at = None
 

@@ -37,4 +37,21 @@ CREATE INDEX IF NOT EXISTS idx_prt_user ON password_reset_tokens(user_id, create
 COMMENT ON COLUMN users.totp_secret_enc IS '兩步驟驗證密鑰（Fernet 加密）';
 COMMENT ON TABLE password_reset_tokens IS '忘記密碼一次性 token，只存 sha256';
 
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 3. 移除一般民眾用的欄位（已不再使用；後端 ORM 也已移除對應欄位）
+--    這些欄位在 auth_schema.sql 建表時存在，但登入模式改為「僅管理員」後不再需要。
+-- ─────────────────────────────────────────────────────────────────────────────
+ALTER TABLE users
+    DROP COLUMN IF EXISTS birth_date,
+    DROP COLUMN IF EXISTS gender,
+    DROP COLUMN IF EXISTS default_district,
+    DROP COLUMN IF EXISTS sensitivity,
+    DROP COLUMN IF EXISTS has_respiratory,
+    DROP COLUMN IF EXISTS has_elderly,
+    DROP COLUMN IF EXISTS has_child,
+    DROP COLUMN IF EXISTS notif_pm25,
+    DROP COLUMN IF EXISTS notif_aqi,
+    DROP COLUMN IF EXISTS notif_health,
+    DROP COLUMN IF EXISTS notif_system;
+
 COMMIT;

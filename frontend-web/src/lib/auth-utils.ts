@@ -10,8 +10,6 @@ export interface UserProfile {
   email_verified_at: string | null;
   created_at: string;
   password_changed_at: string;
-  /** 一般民眾不再有帳號，健康頁的敏感族群設定改為畫面上切換；保留欄位相容舊資料 */
-  sensitivity?: string;
 }
 
 export interface AuthFeatures {
