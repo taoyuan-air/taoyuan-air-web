@@ -17,7 +17,7 @@ import {
   TYDEP_STATION_TO_DISTRICT,
   findNearestDistrict,
 } from '@shared/constants/districts';
-import { AQI_LEVELS, POLLUTANT_BREAKPOINTS } from '@shared/constants/airHealth';
+import { AQI_LEVELS, POLLUTANT_BREAKPOINTS, type Pollutant } from '@shared/constants/airHealth';
 import TaoyuanSVGMap from '@/components/map/TaoyuanSVGMap';
 import type { WeatherOverlay } from '@/components/map/TaoyuanSVGMap';
 import { API_BASE } from '@/lib/apiBase';
@@ -65,15 +65,23 @@ const COLORS = Object.fromEntries(
     .map(([key, id]) => [key, AQI_LEVELS.find(l => l.id === id)!.hex])
 ) as Record<string, string>;
 
-// PM2.5 分級：依 POLLUTANT_BREAKPOINTS['PM2.5']（114 年標準），對應 AQI_LEVELS 色碼
-const getPM25Color = (v: number): string => {
-  const bp = POLLUTANT_BREAKPOINTS['PM2.5'];
+/**
+ * 依 POLLUTANT_BREAKPOINTS 找出濃度落點的 AQI 等級索引（對應 AQI_LEVELS）。
+ * `scale` 用於單位換算：O₃ 資料為 ppb，breakpoints 為 ppm，故乘 1000。
+ * 回傳值同時作為條狀圖「目前實際值所在區段」的依據。
+ */
+const getPollutantLevelIndex = (pollutant: Pollutant, v: number, scale = 1): number => {
+  const bp = POLLUTANT_BREAKPOINTS[pollutant];
   for (let i = 0; i < bp.length; i++) {
     const range = bp[i];
-    if (range && v <= range[1]) return AQI_LEVELS[i].hex;
+    if (range && v <= range[1] * scale) return i;
   }
-  return AQI_LEVELS[AQI_LEVELS.length - 1].hex;
+  return bp.length - 1;
 };
+
+// PM2.5 分級：依 POLLUTANT_BREAKPOINTS['PM2.5']（114 年標準），對應 AQI_LEVELS 色碼
+const getPM25Color = (v: number): string =>
+  AQI_LEVELS[getPollutantLevelIndex('PM2.5', v)].hex;
 
 
 const getAQIColor = (aqi: number): string => {
@@ -86,14 +94,48 @@ const getAQIStatus = (aqi: number): string => {
   return level.label;
 };
 
-const getO3Color = (v: number) => {
-  if (v <= 54) return COLORS.good;
-  if (v <= 70) return COLORS.moderate;
-  if (v <= 85) return COLORS.unhealthySensitive;
-  if (v <= 105) return COLORS.unhealthy;
-  if (v <= 200) return COLORS.veryUnhealthy;
-  return COLORS.hazardous;
+// O₃ 分級（ppb）：換算回 POLLUTANT_BREAKPOINTS['O3_8h']（ppm）後對照 AQI_LEVELS 色碼
+const getO3Color = (v: number): string =>
+  AQI_LEVELS[getPollutantLevelIndex('O3_8h', v, 1000)].hex;
+
+interface PollutantSegment {
+  /** AQI_LEVELS 索引（亦即該區段的等級） */
+  level: number;
+  color: string;
+  startVal: number;
+  endVal: number;
+}
+
+/**
+ * 把污染物的官方分級區間轉成條狀圖顏色區段。
+ * 各級上界一律 clamp 在 `max`（bar 現行上限）：不為了容納污染物最大值放大刻度，
+ * 避免前面低濃度區段被壓縮成密集細條。
+ */
+const buildPollutantSegments = (pollutant: Pollutant, max: number, scale = 1): PollutantSegment[] => {
+  const bp = POLLUTANT_BREAKPOINTS[pollutant];
+  const segments: PollutantSegment[] = [];
+  let prev = 0;
+  for (let i = 0; i < bp.length; i++) {
+    const range = bp[i];
+    if (!range) continue;
+    const end = Math.min(range[1] * scale, max);
+    if (end <= prev) continue;
+    segments.push({ level: i, color: AQI_LEVELS[i].hex, startVal: prev, endVal: end });
+    prev = end;
+    if (prev >= max) break;
+  }
+  // 分級上界低於 bar 上限時（如 O₃ 第 6 級改用 1h 不列出），延伸最後一級補滿
+  if (segments.length > 0 && prev < max) {
+    segments[segments.length - 1].endVal = max;
+  }
+  return segments;
 };
+
+// 條狀圖區段（max 維持現狀：PM2.5 150 μg/m³、O₃ 200 ppb）
+const PM25_HBAR_MAX = 150;
+const O3_HBAR_MAX = 200;
+const PM25_HBAR_SEGMENTS = buildPollutantSegments('PM2.5', PM25_HBAR_MAX);
+const O3_HBAR_SEGMENTS = buildPollutantSegments('O3_8h', O3_HBAR_MAX, 1000);
 
 const WEATHER_ICON_MAP: Record<WeatherIconKey, typeof Sun> = {
   sun: Sun,
@@ -205,27 +247,45 @@ function AQIGauge({ aqi, animationKey }: { aqi: number; animationKey: string }) 
 }
 
 function HBar({
-  value,
+  activeLevel,
   max,
   markerVal,
-  color,
+  segments,
   animationKey,
 }: {
-  value: number;
+  /** 目前實際值所在的分級（AQI_LEVELS 索引），該區段以正常透明度顯示 */
+  activeLevel: number;
   max: number;
   markerVal: number;
-  color: string;
+  segments: PollutantSegment[];
   animationKey: string;
 }) {
-  const pct = Math.min(value / max, 1) * 100;
   const markerPct = Math.min(markerVal / max, 1) * 100;
+  // 實際值超出 bar 上限時，退而亮起最後一個可見區段
+  const activeSegment = segments.find(s => s.level === activeLevel) ?? segments[segments.length - 1];
   return (
     <div className="hbar-wrap" key={animationKey}>
       <div className="hbar-track">
-        <div
-          className="hbar-fill"
-          style={{ width: `${pct}%`, backgroundColor: color }}
-        />
+        {segments.map((seg, i) => {
+          const startPct = (seg.startVal / max) * 100;
+          const endPct = (seg.endVal / max) * 100;
+          return (
+            <div
+              key={i}
+              className="hbar-seg"
+              style={{
+                left: `${startPct}%`,
+                width: `${endPct - startPct}%`,
+                backgroundColor: seg.color,
+                opacity: seg === activeSegment ? 1 : 0.22,
+                // 依位置給圓角：track 的最後一個子元素是 .hbar-marker，:last-child 套不到最後一段
+                borderRadius: i === 0
+                  ? (segments.length === 1 ? '999px' : '999px 0 0 999px')
+                  : i === segments.length - 1 ? '0 999px 999px 0' : undefined,  
+              }}
+            />
+          );
+        })}
         <div
           className="hbar-marker"
           style={{ left: `${markerPct}%` }}
@@ -1218,12 +1278,13 @@ function DashboardStyles() {
         overflow: visible;
       }
 
-      .hbar-fill {
+      .hbar-seg {
+        position: absolute;
+        top: 0;
         height: 100%;
-        border-radius: 999px;
-        transition: width 0.8s ease;
+        transition: opacity 0.8s ease;
       }
-
+        
       .hbar-marker {
         position: absolute;
         top: 50%;
@@ -2087,11 +2148,12 @@ export default function DashboardPage() {
                         </div>
                         <HBar
                           key={`pm25-${district}-${pm25}`}
-                          value={pm25} max={150} markerVal={15.4}
-                          color={getPM25Color(pm25)}
+                          max={PM25_HBAR_MAX} markerVal={12.4}
+                          segments={PM25_HBAR_SEGMENTS}
+                          activeLevel={getPollutantLevelIndex('PM2.5', pm25)}
                           animationKey={`${district}-pm25-${pm25}`}
                         />
-                        <span className="pollut-cell-ref">參考值 12.5 μg/m³，24小時平均值</span>
+                        <span className="pollut-cell-ref">參考值 12.4 μg/m³，24小時平均值</span>
                       </>
                     ) : (
                       <span style={{ color: '#7A9AC0', fontSize: 14, fontWeight: 600 }}>—</span>
@@ -2110,8 +2172,9 @@ export default function DashboardPage() {
                         </div>
                         <HBar
                           key={`o3-${district}-${o3}`}
-                          value={o3} max={200} markerVal={54}
-                          color={getO3Color(o3)}
+                          max={O3_HBAR_MAX} markerVal={54}
+                          segments={O3_HBAR_SEGMENTS}
+                          activeLevel={getPollutantLevelIndex('O3_8h', o3, 1000)}
                           animationKey={`${district}-o3-${o3}`}
                         />
                         <span className="pollut-cell-ref">參考值 54 ppb，8小時平均值</span>
