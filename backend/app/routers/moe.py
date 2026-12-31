@@ -73,6 +73,14 @@ def _build_url(field: str, value: str, key: str, limit: int = 10) -> str:
     return f"{MOE_URL}?{params}&filters={field},EQ,{quote(value)}"
 
 
+def _err_label(err: Exception) -> str:
+    """log 用的錯誤說明：自己丟的 RuntimeError 帶狀態碼（訊息不含網址），
+    其他例外只記類型，避免 httpx 錯誤訊息裡的網址把金鑰寫進 log"""
+    if type(err) is RuntimeError and err.args:
+        return f"RuntimeError（{err.args[0]}）"
+    return type(err).__name__
+
+
 async def _fetch(client: httpx.AsyncClient, url: str) -> List[dict]:
     res = await client.get(url)
     if res.status_code != 200:
@@ -100,7 +108,7 @@ async def fetch_moe_stations(key: Optional[str]) -> List[dict]:
             records = await _fetch(client, _build_url("County", MOE_COUNTY, key, limit=100))
         except Exception as err:  # noqa: BLE001
             # 只記錄錯誤類型，避免把含金鑰的網址寫進 log
-            logger.warning("[MOE] 縣市查詢失敗: %s", type(err).__name__)
+            logger.warning("[MOE] 縣市查詢失敗: %s", _err_label(err))
 
         # 2) 縣市查詢缺站時，逐站「依序」補抓（不併發，避免再被限流）
         got = {r.get("sitename") for r in records}
@@ -110,7 +118,7 @@ async def fetch_moe_stations(key: Optional[str]) -> List[dict]:
             try:
                 records.extend(await _fetch(client, _build_url("SiteName", station, key)))
             except Exception as err:  # noqa: BLE001
-                logger.warning("[MOE] 站點 %s 失敗: %s", station, type(err).__name__)
+                logger.warning("[MOE] 站點 %s 失敗: %s", station, _err_label(err))
 
     # 環境部 API 有時不套用 filters、直接回傳全台測站（曾出現 84 站），這裡一律只留桃園
     records = [r for r in records if is_taoyuan_record(r)]
