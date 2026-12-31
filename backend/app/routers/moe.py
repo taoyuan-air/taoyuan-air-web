@@ -74,8 +74,7 @@ def _build_url(field: str, value: str, key: str, limit: int = 10) -> str:
 
 
 def _err_label(err: Exception) -> str:
-    """log 用的錯誤說明：自己丟的 RuntimeError 帶狀態碼（訊息不含網址），
-    其他例外只記類型，避免 httpx 錯誤訊息裡的網址把金鑰寫進 log"""
+    """log 用的錯誤說明：自己丟的 RuntimeError 帶狀態碼（訊息不含網址），其他例外只記類型"""
     if type(err) is RuntimeError and err.args:
         return f"RuntimeError（{err.args[0]}）"
     return type(err).__name__
